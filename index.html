@@ -1,0 +1,2831 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>定期テスト問題作成システム（総ルビ・A3両面冊子対応）</title>
+<style>
+  :root {
+    --primary: #1e40af;
+    --bg-app: #f1f5f9;
+    --border: #cbd5e1;
+    --text-main: #0f172a;
+    --text-muted: #475569;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    background: var(--bg-app);
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ルビ表示設定 */
+  ruby {
+    ruby-align: center;
+  }
+  rt {
+    font-size: 0.52em;
+    font-weight: normal;
+    line-height: 1.0;
+    letter-spacing: 0;
+    user-select: none;
+  }
+  body.hide-ruby rt {
+    display: none;
+  }
+
+  /* 波線スタイル（「正しくないもの」強調用） */
+  .wavy-underline {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: #000;
+    text-decoration-thickness: 1.2px;
+    text-underline-offset: 3px;
+    font-weight: bold;
+  }
+
+  /* 太字強調スタイル（**...** 記法） */
+  .strong-bold {
+    font-weight: 900;
+    font-size: 1.06em;
+    color: #000;
+  }
+
+  /* 未ルビ漢字ハイライト表示モード */
+  body.highlight-unrubied .unrubied-kanji {
+    background: #fef08a;
+    border-bottom: 2px solid #eab308;
+    border-radius: 2px;
+  }
+
+  /* 上部ヘッダー */
+  header.app-header {
+    background: #0f172a;
+    color: #fff;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    z-index: 20;
+  }
+
+  .app-title {
+    font-size: 14.5px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+
+  .app-sub-badge {
+    background: #1e3a8a;
+    color: #bfdbfe;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    border: none;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn-primary { background: #2563eb; color: #fff; }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-purple { background: #6d28d9; color: #fff; }
+  .btn-purple:hover { background: #5b21b6; }
+  .btn-amber { background: #d97706; color: #fff; }
+  .btn-amber:hover { background: #b45309; }
+  .btn-teal { background: #0d9488; color: #fff; }
+  .btn-teal:hover { background: #0f766e; }
+  .btn-success { background: #16a34a; color: #fff; }
+  .btn-success:hover { background: #15803d; }
+  .btn-secondary { background: #334155; color: #fff; }
+  .btn-secondary:hover { background: #475569; }
+  .btn-outline { background: #fff; color: #1e293b; border: 1px solid var(--border); }
+  .btn-outline:hover { background: #f8fafc; }
+  .btn-locked { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+  .btn-locked:hover { background: #fde68a; }
+  .btn-danger { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+  .btn-danger:hover { background: #fecaca; }
+  .btn-danger-solid { background: #dc2626; color: #fff; }
+  .btn-danger-solid:hover { background: #b91c1c; }
+  .btn-sm { padding: 3px 7px; font-size: 11.5px; }
+  .btn-xs { padding: 2px 6px; font-size: 11px; }
+
+  /* メイン2ペイン */
+  .workspace {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* 左ペイン：エディタ */
+  .editor-pane {
+    width: 48%;
+    min-width: 440px;
+    background: #fff;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .status-bar {
+    background: #f8fafc;
+    border-bottom: 1px solid var(--border);
+    padding: 7px 14px;
+    font-size: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .badge {
+    background: #e2e8f0;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-weight: bold;
+    font-size: 11.5px;
+  }
+  .badge.ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+  .badge.warn { background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; }
+  .badge.danger { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+
+  .editor-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+  }
+
+  .card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 14px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+
+  .card-header {
+    background: #f8fafc;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    border-radius: 8px 8px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: bold;
+    font-size: 13.5px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .card-header.collapsed {
+    border-bottom: none;
+    border-radius: 8px;
+  }
+
+  .card-body {
+    padding: 12px;
+  }
+
+  .card-body.locked-area {
+    background: #fffbeb;
+    opacity: 0.85;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-bottom: 8px;
+  }
+
+  .form-group label {
+    font-size: 11.5px;
+    font-weight: bold;
+    color: var(--text-muted);
+  }
+
+  input[type="text"], input[type="number"], textarea, select {
+    width: 100%;
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 12.5px;
+    font-family: inherit;
+  }
+
+  input:disabled, textarea:disabled {
+    background: #f1f5f9;
+    color: #475569;
+    cursor: not-allowed;
+  }
+
+  input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+  }
+
+  .note-edit-row {
+    display: flex;
+    gap: 5px;
+    align-items: flex-start;
+    margin-bottom: 6px;
+    background: #f8fafc;
+    padding: 6px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+  }
+
+  .subq-box {
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #3b82f6;
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 10px;
+    background: #fcfdff;
+  }
+
+  .subq-box.fill-type {
+    border-left-color: #10b981;
+  }
+
+  .subq-box.dragging {
+    opacity: 0.5;
+    border: 2px dashed #3b82f6;
+  }
+
+  .subq-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  /* 定型文挿入バー */
+  .template-phrase-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 4px;
+    padding: 4px 6px;
+    background: #f1f5f9;
+    border-radius: 5px;
+  }
+
+  .template-phrase-bar span {
+    font-size: 11px;
+    font-weight: bold;
+    color: #475569;
+  }
+
+  .choice-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+
+  .choice-label {
+    width: 22px;
+    font-weight: bold;
+    text-align: center;
+    font-size: 12.5px;
+  }
+
+  /* 編集可能な語群グリッド */
+  .wordbank-editor-box {
+    margin-top: 6px;
+    padding: 8px;
+    background: #f0fdf4;
+    border-radius: 6px;
+    border: 1px solid #bbf7d0;
+    font-size: 11.5px;
+  }
+
+  .wordbank-edit-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  .wb-edit-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: #fff;
+    border: 1px solid #86efac;
+    padding: 3px 5px;
+    border-radius: 4px;
+  }
+
+  .wb-edit-item b {
+    min-width: 18px;
+    text-align: center;
+    color: #166534;
+  }
+
+  .wb-edit-item input {
+    padding: 2px 5px;
+    font-size: 11.5px;
+    border: 1px solid #cbd5e1;
+  }
+
+  /* 単語別ルビ専用入力エリア */
+  .ruby-helper-drawer {
+    margin-top: 6px;
+    padding: 8px;
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    border-radius: 6px;
+    font-size: 11.5px;
+  }
+
+  .ruby-word-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  .ruby-word-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: #fff;
+    padding: 3px 6px;
+    border: 1px solid #c4b5fd;
+    border-radius: 4px;
+  }
+
+  .ruby-word-item span {
+    font-weight: bold;
+    white-space: nowrap;
+  }
+
+  .ruby-word-item input {
+    padding: 2px 5px;
+    font-size: 11px;
+  }
+
+  /* 図説ピン配置エリア */
+  .img-annotator {
+    position: relative;
+    display: inline-block;
+    border: 1px solid var(--border);
+    margin-top: 6px;
+    cursor: crosshair;
+    max-width: 100%;
+  }
+
+  .img-annotator img {
+    display: block;
+    max-width: 100%;
+    max-height: 180px;
+  }
+
+  .pin-marker {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    background: #fff;
+    border: 1.5px solid #000;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: bold;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    pointer-events: none;
+  }
+
+  /* 右ペイン：プレビュー */
+  .preview-pane {
+    flex: 1;
+    background: #64748b;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  /* A4用紙厳密定義 (210mm x 297mm) */
+  .a4-page {
+    width: 210mm;
+    height: 297mm;
+    background: #fff;
+    padding: 12mm 14mm;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    font-family: "游明朝", "Yu Mincho", "Hiragino Mincho ProN", "MS PMincho", serif;
+    color: #000;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .page-number-footer {
+    text-align: center;
+    font-size: 9pt;
+    color: #333;
+    padding-top: 4px;
+    border-top: 1px dotted #ccc;
+    margin-top: auto;
+    font-family: "Hiragino Kaku Gothic ProN", sans-serif;
+  }
+
+  /* A3見開き（冊子面付け）シート (420mm x 297mm) */
+  .a3-spread-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .a3-spread-label {
+    background: #1e293b;
+    color: #fff;
+    padding: 4px 14px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: bold;
+  }
+
+  .a3-spread {
+    width: 420mm;
+    height: 297mm;
+    background: #fff;
+    display: flex;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    position: relative;
+    transform-origin: top center;
+  }
+
+  .a3-spread .a4-page {
+    box-shadow: none;
+    border-right: 1px dashed #94a3b8;
+  }
+  .a3-spread .a4-page:last-child {
+    border-right: none;
+  }
+
+  /* 表紙デザイン（A4画面いっぱい・バランス最適化） */
+  .a4-page.cover-page {
+    padding: 13mm 15mm;
+  }
+
+  .cover-main-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .cover-top-date {
+    text-align: right;
+    font-size: 12pt;
+    margin-bottom: 6px;
+  }
+
+  .cover-title-box {
+    text-align: center;
+    margin: 6px 0 12px;
+  }
+
+  .cover-grade {
+    font-size: 16.5pt;
+    font-weight: bold;
+    letter-spacing: 3px;
+  }
+
+  .cover-subject {
+    font-size: 27pt;
+    font-weight: bold;
+    letter-spacing: 6px;
+    margin: 6px 0;
+  }
+
+  .cover-notice-banner {
+    display: inline-block;
+    border: 2px solid #dc2626;
+    color: #dc2626;
+    font-weight: bold;
+    padding: 5px 16px;
+    font-size: 11.5pt;
+    margin: 6px 0;
+    font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+  }
+
+  .cover-time {
+    font-size: 13pt;
+    font-weight: bold;
+    margin-top: 8px;
+  }
+
+  .cover-instructions {
+    border: 1.8px solid #000;
+    padding: 13px 16px;
+    margin: 8px 0 12px;
+    font-size: 10.3pt;
+    line-height: 1.78;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .cover-instructions h3 {
+    margin: 0 0 8px 0;
+    font-size: 12pt;
+    text-align: center;
+    letter-spacing: 2px;
+  }
+
+  .inst-item {
+    margin-bottom: 6px;
+  }
+
+  .inst-indent {
+    padding-left: 1.5em;
+  }
+
+  .mark-example-wrapper {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 20px;
+    margin: 7px 0;
+    font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+  }
+
+  .mark-sample-table {
+    border-collapse: collapse;
+    font-size: 8.8pt;
+    text-align: center;
+  }
+
+  .mark-sample-table th, .mark-sample-table td {
+    border: 1px solid #000;
+    padding: 3px 5px;
+  }
+
+  /* PDF印刷でも絶対に塗りつぶしが消えないマーク描画 */
+  .oval {
+    display: inline-block;
+    width: 13px;
+    height: 17px;
+    border: 1.2px solid #000;
+    border-radius: 50%;
+    vertical-align: middle;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .oval.filled {
+    background-color: #000 !important;
+    box-shadow: inset 0 0 0 20px #000 !important;
+  }
+  .oval.bad-thin {
+    background-color: #cbd5e1 !important;
+    box-shadow: inset 0 0 0 20px #cbd5e1 !important;
+  }
+  .oval.bad-check {
+    position: relative;
+  }
+  .oval.bad-check::after {
+    content: "✓";
+    font-size: 11px;
+    font-weight: bold;
+    position: absolute;
+    left: 2px;
+    top: -1px;
+  }
+
+  .good-bad-box {
+    border: 1px solid #000;
+    padding: 6px 12px;
+    font-size: 8.8pt;
+    display: flex;
+    gap: 14px;
+  }
+
+  .cover-name-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 6px;
+    font-size: 13pt;
+    flex-shrink: 0;
+  }
+
+  .cover-name-table td {
+    border: 1.8px solid #000;
+    padding: 10px 12px;
+    height: 50px;
+  }
+
+  /* 問題用紙レイアウト */
+  .q-block {
+    line-height: var(--q-line-height, 1.72);
+  }
+
+  .q-major-title {
+    font-weight: bold;
+    font-size: 1.06em;
+    background: #f8fafc;
+    border-left: 4px solid #000;
+    padding: 3px 8px;
+    margin-bottom: 6px;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .q-sub-text {
+    margin-bottom: 5px;
+    padding-left: 1.8em;
+    text-indent: -1.8em;
+  }
+
+  .q-choices-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px 16px;
+    padding-left: 2em;
+  }
+
+  .q-choices-grid.single-col {
+    grid-template-columns: 1fr;
+  }
+
+  .q-fill-body {
+    padding-left: 1.8em;
+    margin-bottom: 6px;
+  }
+
+  /* □の中の数字が絶対にずれないように中央揃え */
+  .blank-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-indent: 0;
+    border: 1.2px solid #000;
+    min-width: 34px;
+    height: 1.45em;
+    text-align: center;
+    font-weight: bold;
+    padding: 0 5px;
+    margin: 0 2px;
+    font-family: "Hiragino Kaku Gothic ProN", sans-serif;
+    font-size: 0.88em;
+    line-height: 1;
+    vertical-align: middle;
+    background: #fff;
+  }
+
+  .word-bank-table {
+    width: calc(100% - 1.8em);
+    margin-left: 1.8em;
+    border-collapse: collapse;
+    font-size: 0.94em;
+    line-height: 1.6;
+  }
+
+  .word-bank-table td {
+    border: 1px solid #000;
+    padding: 3px 6px;
+    width: 25%;
+    vertical-align: middle;
+  }
+
+  .q-figure-box {
+    margin: 6px 0 6px 1.8em;
+    position: relative;
+    display: inline-block;
+  }
+
+  .q-figure-box img {
+    max-width: 100%;
+    max-height: 165px;
+    border: 1px solid #999;
+  }
+
+  .exam-footer-msg {
+    border: 1.5px solid #000;
+    padding: 7px 10px;
+    text-align: center;
+    font-weight: bold;
+    margin-top: 10px;
+    font-size: 0.95em;
+    line-height: 1.7;
+  }
+
+  /* モーダル共通 */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.65);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 20px;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal-box {
+    background: #fff;
+    border-radius: 10px;
+    width: 100%;
+    max-width: 720px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+  }
+
+  .modal-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: bold;
+    font-size: 15px;
+  }
+
+  .modal-body {
+    padding: 16px;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .modal-footer {
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .key-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .key-table th, .key-table td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    text-align: left;
+  }
+  .key-table th {
+    background: #f1f5f9;
+  }
+
+  /* 印刷用メディアクエリ（安全マージン込み・余分な白紙押し出し完全防止） */
+  @media print {
+    * {
+      print-color-adjust: exact !important;
+      -webkit-print-color-adjust: exact !important;
+    }
+    html, body {
+      width: auto !important;
+      height: auto !important;
+      overflow: visible !important;
+      background: #fff !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    header.app-header, .editor-pane, .a3-spread-label, .modal-backdrop {
+      display: none !important;
+    }
+    .workspace {
+      display: block !important;
+      overflow: visible !important;
+      width: auto !important;
+    }
+    .preview-pane {
+      padding: 0 !important;
+      margin: 0 !important;
+      background: #fff !important;
+      overflow: visible !important;
+      display: block !important;
+      gap: 0 !important;
+    }
+    .a4-page {
+      width: 209mm !important;
+      height: 295.5mm !important;
+      box-shadow: none !important;
+      margin: 0 auto !important;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+      page-break-after: always !important;
+      break-after: page !important;
+    }
+    .a4-page:last-child {
+      page-break-after: auto !important;
+      break-after: auto !important;
+    }
+    .a3-spread-wrapper {
+      display: block !important;
+      width: 418mm !important;
+      height: 295.5mm !important;
+      margin: 0 auto !important;
+      padding: 0 !important;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+      page-break-after: always !important;
+      break-after: page !important;
+    }
+    .a3-spread-wrapper > div {
+      height: 295.5mm !important;
+      display: block !important;
+    }
+    .a3-spread-wrapper:last-child {
+      page-break-after: auto !important;
+      break-after: auto !important;
+    }
+    .a3-spread {
+      width: 418mm !important;
+      height: 295.5mm !important;
+      box-shadow: none !important;
+      transform: none !important;
+      margin: 0 !important;
+    }
+    .a3-spread .a4-page {
+      width: 209mm !important;
+      height: 295.5mm !important;
+      page-break-after: auto !important;
+      break-after: auto !important;
+      border-right: none !important;
+    }
+    .unrubied-kanji {
+      background: transparent !important;
+      border-bottom: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="app-title">
+    <span>📝 定期テスト問題作成システム</span>
+    <span class="app-sub-badge">問題作成特化・総ルビ・A3両面冊子対応</span>
+  </div>
+
+  <div class="header-actions">
+    <button class="btn btn-purple" onclick="openAiRubyModal()" title="AIに全文のルビを一括で振ってもらう">🤖 AI一括ルビ</button>
+    <button class="btn btn-primary" onclick="autoApplyDictionaryRuby()" title="内蔵辞書で一般的な漢字に自動ルビ振り">✨ 辞書ルビ</button>
+    <button class="btn btn-outline" onclick="toggleHighlightUnrubied()" id="btn-unrubied" title="ルビが振られていない漢字を黄色く目立たせます">🔍 未ルビ確認</button>
+    <button class="btn btn-outline" onclick="toggleRuby()" id="btn-ruby">🔤 ルビ：ON</button>
+    <button class="btn btn-amber" onclick="autoFitToFourPages()" title="表紙込みA4 4枚に収まるよう文字サイズと間隔を自動調整">📐 A4 4枚調整</button>
+    <button class="btn btn-teal" onclick="openAnswerKeyModal()" title="全マーク番号と正解一覧を確認・印刷">🔑 解答キー</button>
+    <button class="btn btn-secondary" onclick="exportJSON()" title="編集データを保存">💾 保存</button>
+    <label class="btn btn-secondary" style="margin:0; cursor:pointer;" title="保存したJSONを読み込み">
+      📂 読込<input type="file" accept=".json" onchange="importJSON(event)" style="display:none;">
+    </label>
+    <button class="btn btn-danger-solid" onclick="clearAllQuestions()" title="全問題を消去して白紙から作成">🗑️ 全削除</button>
+    <button class="btn btn-outline" onclick="resetToDefault()">🔄 初期値</button>
+    <button class="btn btn-success" onclick="printDocument()">🖨️ 印刷 / PDF</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- 左ペイン：問題作成・間隔調整エディタ -->
+  <div class="editor-pane">
+    <div class="status-bar" id="status-bar"></div>
+    <div class="editor-scroll" id="editor-container"></div>
+  </div>
+
+  <!-- 右ペイン：リアルタイム印刷プレビュー -->
+  <div class="preview-pane" id="preview-container"></div>
+</div>
+
+<!-- AI一括ルビ振りモーダル -->
+<div class="modal-backdrop" id="ai-ruby-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span>🤖 AI一括ルビ振りアシスタント</span>
+      <button class="btn btn-outline btn-sm" onclick="closeAiRubyModal()">✕ 閉じる</button>
+    </div>
+    <div class="modal-body">
+      <div id="ai-cover-lock-notice" style="display:none; background:#fef3c7; border:1px solid #f59e0b; color:#92400e; padding:8px 10px; border-radius:6px; margin-bottom:10px; font-weight:bold;">
+        🔒 現在「表紙を固定（ロック）」がONのため、表紙は変更されず問題部分のみにルビが反映されます。
+      </div>
+      <div style="background:#f5f3ff; border:1px solid #ddd6fe; padding:10px; border-radius:6px; margin-bottom:12px;">
+        <b>手順①：</b>まずルビなしで問題を打ち終えたら、下の<b>「📋 プロンプトごと全文をコピーする」</b>を押して、ChatGPTやGeminiに貼り付けて送信してください。AIがすべての漢字に <code>漢字(ふりがな)</code> を付けたデータを返してくれます。
+      </div>
+      <div class="form-group">
+        <label>AIへの指示文＋現在の問題データ（自動生成）</label>
+        <textarea id="ai-export-text" rows="6" readonly style="background:#f8fafc; font-size:11.5px;"></textarea>
+      </div>
+      <div style="margin-bottom:14px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-purple" onclick="copyAiPrompt()">📋 プロンプトごと全文をコピーする</button>
+        <button class="btn btn-danger btn-sm" onclick="stripAllProblemRubies()" title="問題側のルビをすべて一旦リセットします">🧹 問題側のルビを全解除</button>
+        <span id="copy-feedback" style="color:#16a34a; font-weight:bold; font-size:12px;"></span>
+      </div>
+
+      <div style="background:#f0fdf4; border:1px solid #bbf7d0; padding:10px; border-radius:6px; margin-bottom:10px;">
+        <b>手順②：</b>AIが返してきたルビ付きテキストを下の枠に貼り付けて<b>「✨ ルビを一括反映する」</b>を押すと、問題文・選択肢・語群に一発で反映されます。
+      </div>
+      <div class="form-group">
+        <label>AIから返ってきたルビ付きテキストをここに貼り付け</label>
+        <textarea id="ai-import-text" rows="6" placeholder="ここにAIの出力結果を貼り付けてください..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeAiRubyModal()">キャンセル</button>
+      <button class="btn btn-success" onclick="applyAiRubyResult()">✨ ルビを一括反映する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 解答番号・採点キー確認モーダル -->
+<div class="modal-backdrop" id="answer-key-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span>🔑 マーク番号・採点用解答キー一覧（自動集計）</span>
+      <button class="btn btn-outline btn-sm" onclick="closeAnswerKeyModal()">✕ 閉じる</button>
+    </div>
+    <div class="modal-body" id="answer-key-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="copyAnswerKeyText()">📋 テキストでコピー</button>
+      <button class="btn btn-outline" onclick="closeAnswerKeyModal()">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ページ高さ計測用の非表示ステージ -->
+<div id="measure-stage" style="position:fixed; left:-9999px; top:0; width:182mm; visibility:hidden; font-family:'游明朝','Yu Mincho','Hiragino Mincho ProN',serif;"></div>
+
+<script>
+const KANA = ["ア", "イ", "ウ", "エ", "オ", "カ", "キ", "ク", "ケ", "コ", "サ", "シ", "ス", "セ", "ソ"];
+const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
+const ZENKAKU_NUM = ["０", "１", "２", "３", "４", "５", "６", "７", "８", "９"];
+
+function toZenkakuNum(num) {
+  return String(num).replace(/[0-9]/g, d => ZENKAKU_NUM[Number(d)]);
+}
+
+// 内蔵中学技術・家庭科＋一般頻出語ルビ辞書
+const RUBY_DICT = {
+  "生物育成": "せいぶついくせい", "生物": "せいぶつ", "育成": "いくせい", "技術": "ぎじゅつ",
+  "家庭科": "かていか", "授業": "じゅぎょう", "紹介": "しょうかい", "畜産動物": "ちくさんどうぶつ",
+  "健康状態": "けんこうじょうたい", "観察": "かんさつ", "脈拍": "みゃくはく", "粘膜": "ねんまく",
+  "食欲": "しょくよく", "呼吸": "こきゅう", "声量": "せいりょう", "体温": "たいおん",
+  "行動": "こうどう", "姿勢": "しせい", "水産": "すいさん", "養殖": "ようしょく",
+  "季節": "きせつ", "左右": "さゆう", "品質": "ひんしつ", "安定": "あんてい",
+  "完全養殖": "かんぜんようしょく", "自然": "しぜん", "水産資源": "すいさんしげん", "計画的": "けいかくてき",
+  "安定供給": "あんていきょうきゅう", "水質": "すいしつ", "管理": "かんり", "汚染": "おせん",
+  "心配": "しんぱい", "連作障害": "れんさくしょうがい", "乳牛": "にゅうぎゅう", "飼育": "しいく",
+  "大量": "たいりょう", "必要": "ひつよう", "日本": "にほん", "漁業": "ぎょぎょう",
+  "約半分": "やくはんぶん", "変換": "へんかん", "資源": "しげん", "空欄": "くうらん",
+  "石炭": "せきたん", "石油": "せきゆ", "天然": "てんねん", "化石燃料": "かせきねんりょう",
+  "発電時": "はつでんじ", "二酸化炭素": "にさんかたんそ", "一酸化炭素": "いっさんかたんそ",
+  "排出量": "はいしゅつりょう", "調達": "ちょうたつ", "柔軟性": "じゅうなんせい", "長時間": "ちょうじかん",
+  "保存": "ほぞん", "一次": "いちじ", "二次": "にじ", "利用": "りよう",
+  "水力": "すいりょく", "風力": "ふうりょく", "永続的": "えいぞくてき", "利用可能": "りようかのう",
+  "再生可能": "さいせいかのう", "再生不能": "さいせいふのう", "具体的": "ぐたいてき",
+  "太陽光発電": "たいようこうはつでん", "バイオマス発電": "ばいおますはつでん", "発電": "はつでん",
+  "火力発電": "かりょくはつでん", "沸騰": "ふっとう", "電気": "でんき", "原子力発電": "げんしりょくはつでん",
+  "核燃料": "かくねんりょう", "水蒸気": "すいじょうき", "水力発電": "すいりょくはつでん",
+  "位置": "いち", "風力発電": "ふうりょくはつでん", "発生": "はっせい", "外国": "がいこく",
+  "発電コスト": "はつでんこすと", "地熱発電": "ちねつはつでん", "高温": "こうおん",
+  "蒸気": "じょうき", "熱水": "ねっすい", "温泉": "おんせん", "再利用": "さいりよう",
+  "窒素": "ちっそ", "酸素": "さんそ", "炭酸": "たんさん", "炭素": "たんそ",
+  "送電": "そうでん", "配電": "はいでん", "家庭": "かてい", "使用": "しよう",
+  "電圧": "でんあつ", "柱上変圧器": "ちゅうじょうへんあつき", "電気料金": "でんきりょうきん",
+  "計算": "けいさん", "電力量計": "でんりょくりょうけい", "各部屋": "かくへや",
+  "装置": "そうち", "異常": "いじょう", "中止": "ちゅうし", "分電盤": "ぶんでんぱん",
+  "写真": "しゃしん", "左側": "ひだりがわ", "右側": "みぎがわ", "電柱変電機": "でんちゅうへんでんき",
+  "電圧計": "でんあつけい", "直流": "ちょくりゅう", "特徴": "とくちょう", "蓄電": "ちくでん",
+  "交流": "こうりゅう", "容易": "ようい", "電流": "でんりゅう", "電池": "でんち",
+  "リチウムイオン電池": "りちうむいおんでんち", "東日本": "ひがしにほん", "西日本": "にしにほん",
+  "周波数": "しゅうはすう", "電気機器": "でんききき", "危険": "きけん", "故障": "こしょう",
+  "現象": "げんしょう", "湿気": "しっけ", "原因": "げんいん", "出火": "しゅっか",
+  "導線": "どうせん", "火花": "ひばな", "回路": "かいろ", "過電流": "かでんりゅう",
+  "作動": "さどう", "機器": "きき", "配線用遮断器": "はいせんようしゃだんき",
+  "漏電遮断器": "ろうでんしゃだんき", "漏電制限器": "ろうでんせいげんき",
+  "電流制限器": "でんりゅうせいげんき", "配線用制限器": "はいせんようせいげんき",
+  "定格値": "ていかくち", "定格": "ていかく", "安全性": "あんぜんせい", "問題": "もんだい",
+  "家庭用電源": "かていようでんげん", "電子部品": "でんしぶひん", "一方向": "いちほうこう",
+  "増幅作用": "ぞうふくさよう", "スイッチング作用": "すいっちんぐさよう", "部品": "ぶひん",
+  "蛍光灯": "けいこうとう", "消費電力": "しょうひでんりょく", "発熱": "はつねつ",
+  "照明": "しょうめい", "白熱電球": "はくねつでんきゅう", "抵抗器": "ていこうき",
+  "てこの原理": "てこのげんり", "解答番号": "かいとうばんごう", "解答用紙": "かいとうようし",
+  "学年": "がくねん", "出席番号": "しゅっせきばんごう", "氏名": "しめい", "記入": "きにゅう",
+  "選択問題": "せんたくもんだい", "解答欄": "かいとうらん", "共通": "きょうつう",
+  "問題用紙": "もんだいようし", "冊子": "さっし", "無断転載": "むだんてんさい",
+  "複製": "ふくせい", "禁止": "きんし", "連絡": "れんらく", "以上": "いじょう",
+  "可能性": "かのうせい", "確認": "かくにん", "簡単": "かんたん", "場合": "ばあい",
+  "入力": "にゅうりょく", "問題文": "もんだいぶん", "選択肢": "せんたくし",
+  "正しくない": "ただしくない", "正しい": "ただしい", "選び": "えらび", "選ぶ": "えらぶ",
+  "答えなさい": "こたえなさい", "次の": "つぎの", "以下の": "いかの", "それぞれ": "それぞれ"
+};
+
+// ご指定いただいたJSONをベースにした初期値データ
+const DEFAULT_DATA = {
+  settings: {
+    showRuby: true,
+    highlightUnrubied: false,
+    printLayout: "a4",
+    fontSizePt: 10.2,
+    lineHeight: 1.72,
+    subQuestionGapPx: 10,
+    sectionGapPx: 14,
+    maxPagesTarget: 4
+  },
+  cover: {
+    enabled: true,
+    collapsed: false,
+    locked: false,
+    dateText: "第(だい)２学年(がくねん)令和(れいわ)９年(ねん)２月(がつ)●日(にち)(●)",
+    gradeText: "第(だい)２学年(がくねん)",
+    subjectText: "技術(ぎじゅつ)・家庭(かてい)科(か)",
+    bannerText: "＜この技術(ぎじゅつ)の冊子(さっし)の中(なか)に家庭(かてい)科(か)が入(はい)っています＞",
+    timeText: "学年(がくねん)末(まつ)テスト 時間(じかん)３０分間(ぷんかん)(技術(ぎじゅつ)家庭(かてい)科(か)両方(りょうほう)含(ふく)む)",
+    showMarkExample: true,
+    notes: [
+      "１．開始(かいし)の合図(あいず)があるまで、この問題(もんだい)用紙(もんだいようし)を開(ひら)いてはいけません。",
+      "２．先(さき)に解答用紙(かいとうようし)の学年(がくねん)・クラス・出席番号(しゅっせきばんごう)・氏名(しめい)を記入(きにゅう)し、マークしなさい。\n    ※ 出席番号(しゅっせきばんごう)が一桁(ひとけた)の人(ひと)は、十(じゅう)の位(くらい)の「０」にマークしてください。",
+      "３．解答(かいとう)には必(かなら)ずHBまたはBの黒鉛筆(くろえんぴつ)を使(つか)い、マークの枠内(わくない)をはみ出(だ)さないよう濃(こ)く塗(ぬ)りつぶしなさ\n  い。\n    例(たと)えば、解答用紙(かいとうようし)18の問題(もんだい)に対(たい)して「ウ」と解答(かいとう)するときは、下(した)の例(れい)のようにマークしなさい。",
+      "４．１つの問題(もんだい)番号(もんだいばんごう)につき、マークするのは１つだけです。２つ以上(いじょう)マークすると無効(むこう)に\n  (０点(てん))になります。",
+      "５．解答用紙(かいとうようし)は技術(ぎじゅつ)・家庭(かてい)科(か) 共通(きょうつう)です。この冊子(さっし)の中(なか)に家庭(かてい)科(か)の問題(もんだい)が入(はい)っています。",
+      "６．**この試験問題(しけんもんだい)の無断転載(むだんてんさい)・複製(ふくせい)（SNSやインターネットへの投稿(とうこう)・共有(きょうゆう)を含(ふく)む）は\n  固(かた)く禁止(きんし)します。見(み)つけた場合(ばあい)は、ただちに担当教員(たんとうきょういん)まで連絡(れんらく)してください。**"
+    ],
+    footerEndMsg: "これで問題(もんだい)は以上(いじょう)です。解答番号(かいとうばんごう)のズレはありませんか？ 学年(がくねん)・クラス・出席番号(しゅっせきばんごう)を正(ただ)しく\nマークしましたか？マークミスがあると正(ただ)しく採点(さいてん)されません。時間(じかん)いっぱいよく見直(みなお)しをしましょう！"
+  },
+  sections: [
+    {
+      id: "sec-1796117835519",
+      title: "",
+      subQuestions: [
+        {
+          id: "q-1796117835519",
+          type: "single",
+          prompt: "",
+          choices: [
+            "",
+            "",
+            "",
+            ""
+          ],
+          pageBreakBefore: false,
+          extraMarginBottom: 0,
+          image: null,
+          pins: []
+        },
+        {
+          id: "q-1796117841815",
+          type: "fill",
+          prompt: "",
+          template: "",
+          distractors: "",
+          wordBankOrder: [],
+          customWordBank: false,
+          pageBreakBefore: false,
+          extraMarginBottom: 0,
+          image: null,
+          pins: []
+        }
+      ]
+    }
+  ]
+};
+
+let state = JSON.parse(localStorage.getItem("exam_maker_state_v10")) || JSON.parse(JSON.stringify(DEFAULT_DATA));
+if (state.cover.collapsed === undefined) state.cover.collapsed = false;
+if (state.cover.locked === undefined) state.cover.locked = false;
+
+let dragSource = null;
+let openRubyHelperMap = {};
+
+function saveState() {
+  localStorage.setItem("exam_maker_state_v10", JSON.stringify(state));
+}
+
+function resetToDefault() {
+  if (!confirm("現在の編集内容を破棄して、初期データに戻しますか？")) return;
+  state = JSON.parse(JSON.stringify(DEFAULT_DATA));
+  saveState();
+  renderAll();
+}
+
+// 全削除ボタン（一から新規作成するための白紙リセット）
+function clearAllQuestions() {
+  if (!confirm("現在入力されている大問・小問をすべて削除し、一から新規作成できる状態にしますか？\n（表紙はそのまま残ります）")) return;
+  state.sections = [
+    {
+      id: "sec-" + Date.now(),
+      title: "",
+      subQuestions: [
+        {
+          id: "q-" + Date.now(),
+          type: "single",
+          prompt: "",
+          choices: ["", "", "", ""],
+          pageBreakBefore: false,
+          extraMarginBottom: 0,
+          image: null,
+          pins: []
+        }
+      ]
+    }
+  ];
+  saveState();
+  renderAll();
+}
+
+// 漢字(ふりがな) を <ruby> タグに変換 + [[...]] を波線 + **...** を極太強調 + 未ルビ漢字検出
+function formatRuby(text) {
+  if (!text) return "";
+  let html = escapeHtml(text);
+
+  // **極太テキスト** を強調spanに変換
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<span class="strong-bold">$1</span>');
+
+  // [[波線テキスト]] を波線spanに変換
+  html = html.replace(/\[\[([^\]]+)\]\]/g, '<span class="wavy-underline">$1</span>');
+
+  // 漢字・英数字(ふりがな) を <ruby> に変換（変換済み部分をプレースホルダー退避）
+  const rubyTokens = [];
+  html = html.replace(/([一-龠々〆ヵヶ0-9０-９A-Za-zＡ-Ｚａ-ｚ]+)\(([ぁ-んァ-ヶー・]+)\)/g, (_, base, rt) => {
+    const token = `__RUBY_TOKEN_${rubyTokens.length}__`;
+    rubyTokens.push(`<ruby>${base}<rt>${rt}</rt></ruby>`);
+    return token;
+  });
+
+  // 残った未ルビ漢字をハイライト用spanで囲む（HTMLタグ属性内は除外）
+  html = html.replace(/(<[^>]+>)|([一-龠々〆ヵヶ]+)/g, (match, tag, kanji) => {
+    if (tag) return tag;
+    return `<span class="unrubied-kanji">${kanji}</span>`;
+  });
+
+  // ルビトークンを復元
+  rubyTokens.forEach((rubyHtml, idx) => {
+    html = html.replace(`__RUBY_TOKEN_${idx}__`, rubyHtml);
+  });
+
+  return html;
+}
+
+// ルビ括弧・波線括弧・太字記号を除去した素のテキスト
+function stripRuby(text) {
+  if (!text) return "";
+  return String(text)
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/([一-龠々〆ヵヶ0-9０-９A-Za-zＡ-Ｚａ-ｚ]+)\(([ぁ-んァ-ヶー・]+)\)/g, "$1");
+}
+
+// ルビ括弧のみ除去（波線や太字記号は保持）
+function stripRubyKeepDecorations(text) {
+  if (!text) return "";
+  return String(text).replace(/([一-龠々〆ヵヶ0-9０-９A-Za-zＡ-Ｚａ-ｚ]+)\(([ぁ-んァ-ヶー・]+)\)/g, "$1");
+}
+
+// 辞書を使った自動ルビ振り関数
+function applyDictToString(str) {
+  if (!str) return "";
+  const sortedKeys = Object.keys(RUBY_DICT).sort((a, b) => b.length - a.length);
+  let result = str;
+  sortedKeys.forEach(kanji => {
+    const reading = RUBY_DICT[kanji];
+    const escapedKanji = kanji.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`${escapedKanji}(?!\\([ぁ-んァ-ヶー・]+\\))`, "g");
+    result = result.replace(regex, `${kanji}(${reading})`);
+  });
+  return result;
+}
+
+function autoApplyDictionaryRuby() {
+  // 表紙が固定（locked）されていない場合のみ表紙にもルビを振る
+  if (!state.cover.locked) {
+    state.cover.dateText = applyDictToString(state.cover.dateText);
+    state.cover.gradeText = applyDictToString(state.cover.gradeText);
+    state.cover.subjectText = applyDictToString(state.cover.subjectText);
+    state.cover.bannerText = applyDictToString(state.cover.bannerText);
+    state.cover.timeText = applyDictToString(state.cover.timeText);
+    state.cover.notes = state.cover.notes.map(n => applyDictToString(n));
+  }
+  // 末尾メッセージは問題側パーツとしてルビ適用
+  state.cover.footerEndMsg = applyDictToString(state.cover.footerEndMsg);
+
+  state.sections.forEach(sec => {
+    sec.title = applyDictToString(sec.title);
+    sec.subQuestions.forEach(subQ => {
+      subQ.prompt = applyDictToString(subQ.prompt);
+      if (subQ.type === "single") {
+        subQ.choices = subQ.choices.map(c => applyDictToString(c));
+      } else if (subQ.type === "fill") {
+        subQ.template = applyDictToString(subQ.template);
+        subQ.distractors = applyDictToString(subQ.distractors);
+        if (Array.isArray(subQ.wordBankOrder)) {
+          subQ.wordBankOrder = subQ.wordBankOrder.map(w => applyDictToString(w));
+        }
+      }
+    });
+  });
+
+  saveState();
+  renderAll();
+  const msg = state.cover.locked
+    ? "✨ 内蔵辞書を使って、問題部分の漢字に自動でルビを振りました！（表紙は固定中のため保護されました）"
+    : "✨ 内蔵辞書を使って、表紙と全問題の漢字に自動でルビを振りました！";
+  alert(msg);
+}
+
+function toggleRuby() {
+  state.settings.showRuby = !state.settings.showRuby;
+  saveState();
+  applyRubyBodyClass();
+}
+
+function toggleHighlightUnrubied() {
+  state.settings.highlightUnrubied = !state.settings.highlightUnrubied;
+  saveState();
+  applyRubyBodyClass();
+}
+
+function applyRubyBodyClass() {
+  document.body.classList.toggle("hide-ruby", !state.settings.showRuby);
+  document.body.classList.toggle("highlight-unrubied", !!state.settings.highlightUnrubied);
+
+  const btnRuby = document.getElementById("btn-ruby");
+  if (btnRuby) btnRuby.textContent = state.settings.showRuby ? "🔤 ルビ：ON" : "🔤 ルビ：OFF";
+
+  const btnUnrubied = document.getElementById("btn-unrubied");
+  if (btnUnrubied) {
+    btnUnrubied.style.background = state.settings.highlightUnrubied ? "#fef08a" : "#fff";
+    btnUnrubied.textContent = state.settings.highlightUnrubied ? "🔍 未ルビ強調：ON" : "🔍 未ルビ確認";
+  }
+}
+
+// 穴埋め問題（「...」記法）のパース＆ルビ同期・手動編集可能な語群管理
+function parseFillQuestion(subQ) {
+  const regex = /「([^」]+)」/g;
+  const blanks = [];
+  let match;
+  while ((match = regex.exec(subQ.template)) !== null) {
+    blanks.push(match[1].trim());
+  }
+
+  if (subQ.customWordBank && Array.isArray(subQ.wordBankOrder) && subQ.wordBankOrder.length > 0) {
+    return { blanks, wordBank: [...subQ.wordBankOrder] };
+  }
+
+  const distractors = (subQ.distractors || "")
+    .split(/[,、，]/)
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+
+  // 素の表記（stripRuby）で重複排除しつつ、ルビ付き表記を優先採用する
+  const termMap = new Map();
+  const existingMap = new Map();
+  if (Array.isArray(subQ.wordBankOrder)) {
+    subQ.wordBankOrder.forEach(w => {
+      if (w) existingMap.set(stripRuby(w), w);
+    });
+  }
+
+  [...blanks, ...distractors].forEach(rawTerm => {
+    const plain = stripRuby(rawTerm);
+    if (!plain) return;
+    if (!termMap.has(plain)) {
+      // ルビ付きが指定されていればそちらを優先、なければ既存語群のルビを継承
+      if (rawTerm !== plain) {
+        termMap.set(plain, rawTerm);
+      } else if (existingMap.has(plain)) {
+        termMap.set(plain, existingMap.get(plain));
+      } else {
+        termMap.set(plain, rawTerm);
+      }
+    } else if (rawTerm !== plain) {
+      termMap.set(plain, rawTerm);
+    }
+  });
+
+  const uniqueTerms = Array.from(termMap.values());
+  const uniquePlains = Array.from(termMap.keys());
+
+  let wordBank = [];
+  if (Array.isArray(subQ.wordBankOrder) &&
+      subQ.wordBankOrder.length === uniquePlains.length &&
+      uniquePlains.every(p => subQ.wordBankOrder.some(w => stripRuby(w) === p))) {
+    // 既存の並び順を維持しつつ最新のルビ表記へ同期
+    wordBank = subQ.wordBankOrder.map(w => termMap.get(stripRuby(w)) || w);
+    subQ.wordBankOrder = wordBank;
+  } else {
+    wordBank = [...uniqueTerms];
+    subQ.wordBankOrder = wordBank;
+  }
+
+  return { blanks, wordBank };
+}
+
+function countTotalMarks() {
+  let count = 0;
+  state.sections.forEach(sec => {
+    sec.subQuestions.forEach(subQ => {
+      if (subQ.type === "single") {
+        count += 1;
+      } else if (subQ.type === "fill") {
+        count += parseFillQuestion(subQ).blanks.length;
+      }
+    });
+  });
+  return count;
+}
+
+// 定型文ワンクリック挿入処理
+function insertPhraseTemplate(sIdx, qIdx, phraseType) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  const current = subQ.prompt.trim();
+
+  if (phraseType === "correct") {
+    const lastKana = KANA[subQ.choices.length - 1] || "エ";
+    const suffix = `について、正(ただ)しいものを次(つぎ)のア～${lastKana}のうちから１つ選(えら)び、マークしなさい。`;
+    subQ.prompt = current ? current + suffix : `〇〇${suffix}`;
+  } else if (phraseType === "incorrect_wavy") {
+    const lastKana = KANA[subQ.choices.length - 1] || "エ";
+    const suffix = `について、[[正(ただ)しくないもの]]を次(つぎ)のア～${lastKana}のうちから１つ選(えら)び、マークしなさい。`;
+    subQ.prompt = current ? current + suffix : `〇〇${suffix}`;
+  } else if (phraseType === "fill_blank") {
+    const suffix = `について次(つぎ)の空欄(くうらん)にあてはまるものをそれぞれ選(えら)びなさい。`;
+    subQ.prompt = current ? current + suffix : `〇〇${suffix}`;
+  }
+
+  saveState();
+  renderAll();
+}
+
+// 単問選択の選択肢数を増減（4択⇔5択など）
+function changeChoiceCount(sIdx, qIdx, delta) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  if (delta > 0 && subQ.choices.length < 10) {
+    subQ.choices.push("");
+  } else if (delta < 0 && subQ.choices.length > 2) {
+    subQ.choices.pop();
+  }
+  saveState();
+  renderAll();
+}
+
+// 大問の複製
+function duplicateSection(sIdx) {
+  const orig = state.sections[sIdx];
+  const copy = JSON.parse(JSON.stringify(orig));
+  copy.id = "sec-" + Date.now();
+  copy.subQuestions.forEach((q, idx) => {
+    q.id = "q-" + Date.now() + "-" + idx;
+  });
+  state.sections.splice(sIdx + 1, 0, copy);
+  saveState();
+  renderAll();
+}
+
+// ステータスバー描画
+function renderStatusBar(totalMarks, totalPagesCount) {
+  const bar = document.getElementById("status-bar");
+  const target = state.settings.maxPagesTarget || 4;
+  const pageBadgeClass = totalPagesCount <= target ? "ok" : "danger";
+  const pageMsg = totalPagesCount <= target
+    ? `A4全${totalPagesCount}枚（目標${target}枚以内 OK）`
+    : `A4全${totalPagesCount}枚（⚠️${target}枚超過！上の「A4 4枚調整」を押してください）`;
+
+  bar.innerHTML = `
+    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+      <span class="badge ${pageBadgeClass}">${pageMsg}</span>
+      <span class="badge">総マーク数: ${totalMarks}問</span>
+    </div>
+    <div style="display:flex; gap:4px; align-items:center;">
+      <button class="btn btn-outline btn-sm" onclick="applySpacingPreset('wide')" title="問題同士の間隔と行間を広げます">ゆとり広め</button>
+      <button class="btn btn-outline btn-sm" onclick="applySpacingPreset('normal')">標準</button>
+      <button class="btn btn-outline btn-sm" onclick="applySpacingPreset('compact')" title="ページ内に収まるよう間隔を詰めます">ぎゅっと詰める</button>
+    </div>
+  `;
+}
+
+// 左ペイン：エディタの描画
+function renderEditor() {
+  const container = document.getElementById("editor-container");
+  let html = "";
+
+  // 0. 用紙・問題間隔・文字サイズ調整カード
+  html += `
+    <div class="card" style="border-color:#93c5fd;">
+      <div class="card-header" style="background:#eff6ff;">
+        <span>📐 用紙・問題同士の間隔・文字サイズ調整</span>
+      </div>
+      <div class="card-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>印刷レイアウト方式</label>
+            <select onchange="updateSetting('printLayout', this.value)">
+              <option value="a4" ${state.settings.printLayout === 'a4' ? 'selected' : ''}>A4 縦（1ページずつ通常印刷）</option>
+              <option value="a3_booklet" ${state.settings.printLayout === 'a3_booklet' ? 'selected' : ''}>A3 両面冊子（4ページをA3 2枚に面付け）</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>文字サイズ（現在: ${state.settings.fontSizePt}pt）</label>
+            <input type="range" min="8.5" max="12.0" step="0.1" value="${state.settings.fontSizePt}" oninput="updateSetting('fontSizePt', Number(this.value))">
+          </div>
+          <div class="form-group">
+            <label>問題同士の縦間隔（現在: ${state.settings.subQuestionGapPx}px）</label>
+            <input type="range" min="2" max="28" step="1" value="${state.settings.subQuestionGapPx}" oninput="updateSetting('subQuestionGapPx', Number(this.value))">
+          </div>
+          <div class="form-group">
+            <label>行間・ルビのゆとり（現在: ${state.settings.lineHeight}）</label>
+            <input type="range" min="1.45" max="2.15" step="0.03" value="${state.settings.lineHeight}" oninput="updateSetting('lineHeight', Number(this.value))">
+          </div>
+        </div>
+        <div style="font-size:11.5px; color:#334155; background:#f8fafc; padding:6px 8px; border-radius:5px; border:1px solid #e2e8f0;">
+          💡 <b>穴埋め記法：</b>問題文の中で空欄にしたい語句を <code>「化石燃料」</code> のように鍵カッコで囲みます。下の語群も直接打ち込んで編集できます。<br>
+          💡 <b>強調記法：</b><code>[[波線]]</code> で波線、<code>**黒太文字**</code> で極太強調になります。
+        </div>
+      </div>
+    </div>
+  `;
+
+  // 1. 表紙・注意事項編集カード（固定ロック＆折りたたみ対応）
+  const isCoverCollapsed = !!state.cover.collapsed;
+  const isCoverLocked = !!state.cover.locked;
+  const disAttr = isCoverLocked ? "disabled" : "";
+
+  html += `
+    <div class="card" style="${isCoverLocked ? 'border-color:#f59e0b;' : ''}">
+      <div class="card-header ${isCoverCollapsed ? 'collapsed' : ''}" style="${isCoverLocked ? 'background:#fffbeb;' : ''}">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <span>📄 表紙・注意事項</span>
+          <button class="btn ${isCoverLocked ? 'btn-locked' : 'btn-outline'} btn-xs" onclick="toggleCoverLock()" title="固定すると表紙の編集やルビ振りの上書きを完全にロックします">
+            ${isCoverLocked ? "🔒 表紙固定中（ルビ保護）" : "🔓 表紙を固定する"}
+          </button>
+          <button class="btn btn-outline btn-xs" onclick="toggleCoverCollapse()">
+            ${isCoverCollapsed ? "▶ 開く" : "▼ 閉じる"}
+          </button>
+        </div>
+        <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" ${state.cover.enabled ? "checked" : ""} onchange="updateCover('enabled', this.checked)">
+          表紙を含める
+        </label>
+      </div>
+      ${isCoverCollapsed ? "" : `
+      <div class="card-body ${isCoverLocked ? 'locked-area' : ''}">
+        ${isCoverLocked ? `<div style="font-size:11.5px; color:#92400e; font-weight:bold; margin-bottom:8px;">🔒 表紙は固定されています。「辞書ルビ」や「AI一括ルビ」を押しても表紙は変更されません。編集する場合は上の「🔒 表紙固定中」を押して解除してください。</div>` : ""}
+        <div class="form-grid">
+          <div class="form-group">
+            <label>右上日付欄</label>
+            <input type="text" ${disAttr} value="${escapeHtml(state.cover.dateText)}" oninput="updateCover('dateText', this.value)">
+          </div>
+          <div class="form-group">
+            <label>学年表記</label>
+            <input type="text" ${disAttr} value="${escapeHtml(state.cover.gradeText)}" oninput="updateCover('gradeText', this.value)">
+          </div>
+          <div class="form-group">
+            <label>教科名</label>
+            <input type="text" ${disAttr} value="${escapeHtml(state.cover.subjectText)}" oninput="updateCover('subjectText', this.value)">
+          </div>
+          <div class="form-group">
+            <label>テスト名・試験時間</label>
+            <input type="text" ${disAttr} value="${escapeHtml(state.cover.timeText)}" oninput="updateCover('timeText', this.value)">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>赤枠案内文（不要なら空欄）</label>
+          <input type="text" ${disAttr} value="${escapeHtml(state.cover.bannerText)}" oninput="updateCover('bannerText', this.value)">
+        </div>
+
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <label>【解答上の注意】リスト（<code>**文字**</code> で黒太文字強調）</label>
+            <label style="font-weight:normal; font-size:11.5px; cursor:pointer;">
+              <input type="checkbox" ${disAttr} ${state.cover.showMarkExample ? "checked" : ""} onchange="updateCover('showMarkExample', this.checked)">
+              マーク記入例図を表示
+            </label>
+          </div>
+          ${state.cover.notes.map((n, nIdx) => `
+            <div class="note-edit-row">
+              <textarea rows="2" ${disAttr} style="flex:1;" oninput="updateCoverNote(${nIdx}, this.value)">${escapeHtml(n)}</textarea>
+              <div style="display:flex; flex-direction:column; gap:2px;">
+                <button class="btn btn-outline btn-sm" ${disAttr} onclick="moveCoverNote(${nIdx}, -1)" ${nIdx === 0 ? "disabled" : ""}>↑</button>
+                <button class="btn btn-outline btn-sm" ${disAttr} onclick="moveCoverNote(${nIdx}, 1)" ${nIdx === state.cover.notes.length - 1 ? "disabled" : ""}>↓</button>
+                <button class="btn btn-danger btn-sm" ${disAttr} onclick="deleteCoverNote(${nIdx})">×</button>
+              </div>
+            </div>
+          `).join("")}
+          <button class="btn btn-outline btn-sm" ${disAttr} onclick="addCoverNote()" style="align-self:flex-start;">＋ 注意事項を追加</button>
+        </div>
+      </div>
+      `}
+    </div>
+  `;
+
+  // 2. 大問・小問リスト（番号はすべて自動採番）
+  let currentMark = 1;
+  state.sections.forEach((sec, sIdx) => {
+    const autoSecNum = toZenkakuNum(sIdx + 1);
+    html += `
+      <div class="card">
+        <div class="card-header" style="background:#eff6ff; gap:6px;">
+          <span style="white-space:nowrap; color:#1e40af;">問${autoSecNum}</span>
+          <input type="text" placeholder="大問のリード文（例：生物育成の技術について答えなさい。）" value="${escapeHtml(sec.title)}" style="font-weight:bold; flex:1;" oninput="updateSectionTitle(${sIdx}, this.value)">
+          <div style="display:flex; gap:3px;">
+            <button class="btn btn-outline btn-sm" onclick="duplicateSection(${sIdx})" title="この大問を複製">複製</button>
+            <button class="btn btn-outline btn-sm" onclick="moveSection(${sIdx}, -1)" ${sIdx === 0 ? "disabled" : ""}>↑</button>
+            <button class="btn btn-outline btn-sm" onclick="moveSection(${sIdx}, 1)" ${sIdx === state.sections.length - 1 ? "disabled" : ""}>↓</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteSection(${sIdx})">削除</button>
+          </div>
+        </div>
+        <div class="card-body">
+    `;
+
+    sec.subQuestions.forEach((subQ, qIdx) => {
+      const autoSubNum = `(${toZenkakuNum(qIdx + 1)})`;
+      const isRubyHelperOpen = !!openRubyHelperMap[subQ.id];
+
+      if (subQ.type === "single") {
+        const markNum = currentMark++;
+        html += `
+          <div class="subq-box" draggable="true"
+               ondragstart="handleDragStart(event, ${sIdx}, ${qIdx})"
+               ondragover="handleDragOver(event)"
+               ondrop="handleDrop(event, ${sIdx}, ${qIdx})"
+               ondragend="handleDragEnd(event)">
+            <div class="subq-header">
+              <div style="display:flex; align-items:center; gap:5px;">
+                <span style="cursor:grab; color:#64748b;" title="ドラッグで並び替え">⠿</span>
+                <span class="badge" style="background:#dbeafe; color:#1e40af;">${autoSubNum} 単問選択</span>
+                <strong style="font-size:12.5px;">マーク [ ${markNum} ]</strong>
+              </div>
+              <div style="display:flex; align-items:center; gap:3px;">
+                <button class="btn btn-outline btn-sm" onclick="toggleRubyHelper('${subQ.id}')" title="単語ごとに別枠でルビを入力">🔤 ルビ別枠</button>
+                <button class="btn btn-outline btn-sm" onclick="shuffleSingle(${sIdx}, ${qIdx})" title="選択肢シャッフル">🎲</button>
+                <button class="btn btn-outline btn-sm" onclick="moveSubQ(${sIdx}, ${qIdx}, -1)" ${qIdx === 0 ? "disabled" : ""}>↑</button>
+                <button class="btn btn-outline btn-sm" onclick="moveSubQ(${sIdx}, ${qIdx}, 1)" ${qIdx === sec.subQuestions.length - 1 ? "disabled" : ""}>↓</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteSubQ(${sIdx}, ${qIdx})">×</button>
+              </div>
+            </div>
+
+            <div class="template-phrase-bar">
+              <span>定型文挿入：</span>
+              <button class="btn btn-outline btn-xs" onclick="insertPhraseTemplate(${sIdx}, ${qIdx}, 'correct')">＋ 正しいものを1つ</button>
+              <button class="btn btn-outline btn-xs" onclick="insertPhraseTemplate(${sIdx}, ${qIdx}, 'incorrect_wavy')">＋ 正しくないもの(波線)</button>
+            </div>
+
+            <div class="form-group">
+              <textarea rows="2" placeholder="テーマを入力して上の「定型文挿入」ボタンを押すと便利です" oninput="updateSubQ(${sIdx}, ${qIdx}, 'prompt', this.value)">${escapeHtml(subQ.prompt)}</textarea>
+            </div>
+            <div>
+              ${subQ.choices.map((c, cIdx) => `
+                <div class="choice-row">
+                  <span class="choice-label">${KANA[cIdx]}</span>
+                  <input type="text" placeholder="選択肢${KANA[cIdx]}" value="${escapeHtml(c)}" oninput="updateChoice(${sIdx}, ${qIdx}, ${cIdx}, this.value)">
+                </div>
+              `).join("")}
+              <div style="display:flex; gap:4px; margin-top:4px; padding-left:28px;">
+                <button class="btn btn-outline btn-xs" onclick="changeChoiceCount(${sIdx}, ${qIdx}, 1)">＋ 選択肢を増やす</button>
+                <button class="btn btn-outline btn-xs" onclick="changeChoiceCount(${sIdx}, ${qIdx}, -1)" ${subQ.choices.length <= 2 ? "disabled" : ""}>－ 減らす</button>
+              </div>
+            </div>
+            ${isRubyHelperOpen ? renderWordByWordRubyBox(subQ, sIdx, qIdx) : ""}
+            ${renderSpacingAndImageControls(subQ, sIdx, qIdx)}
+          </div>
+        `;
+      } else if (subQ.type === "fill") {
+        const { blanks, wordBank } = parseFillQuestion(subQ);
+        const startMark = currentMark;
+        const endMark = blanks.length > 0 ? currentMark + blanks.length - 1 : currentMark;
+        currentMark += blanks.length;
+        const textareaId = `tpl-${subQ.id}`;
+
+        html += `
+          <div class="subq-box fill-type" draggable="true"
+               ondragstart="handleDragStart(event, ${sIdx}, ${qIdx})"
+               ondragover="handleDragOver(event)"
+               ondrop="handleDrop(event, ${sIdx}, ${qIdx})"
+               ondragend="handleDragEnd(event)">
+            <div class="subq-header">
+              <div style="display:flex; align-items:center; gap:5px;">
+                <span style="cursor:grab; color:#64748b;" title="ドラッグで並び替え">⠿</span>
+                <span class="badge" style="background:#dcfce7; color:#166534;">${autoSubNum} 穴埋め語群</span>
+                <strong style="font-size:12.5px;">マーク [ ${startMark}〜${endMark} ]</strong>
+              </div>
+              <div style="display:flex; align-items:center; gap:3px;">
+                <button class="btn btn-outline btn-sm" onclick="toggleRubyHelper('${subQ.id}')" title="単語ごとに別枠でルビを入力">🔤 ルビ別枠</button>
+                <button class="btn btn-outline btn-sm" onclick="shuffleWordBank(${sIdx}, ${qIdx})" title="語群シャッフル">🎲</button>
+                <button class="btn btn-outline btn-sm" onclick="moveSubQ(${sIdx}, ${qIdx}, -1)" ${qIdx === 0 ? "disabled" : ""}>↑</button>
+                <button class="btn btn-outline btn-sm" onclick="moveSubQ(${sIdx}, ${qIdx}, 1)" ${qIdx === sec.subQuestions.length - 1 ? "disabled" : ""}>↓</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteSubQ(${sIdx}, ${qIdx})">×</button>
+              </div>
+            </div>
+
+            <div class="template-phrase-bar">
+              <span>定型文挿入：</span>
+              <button class="btn btn-outline btn-xs" onclick="insertPhraseTemplate(${sIdx}, ${qIdx}, 'fill_blank')">＋ 次の空欄にあてはまるものをそれぞれ選びなさい。</button>
+            </div>
+
+            <div class="form-group">
+              <input type="text" placeholder="テーマを入力して上の「定型文挿入」ボタンを押すと便利です" value="${escapeHtml(subQ.prompt)}" oninput="updateSubQ(${sIdx}, ${qIdx}, 'prompt', this.value)">
+            </div>
+            <div class="form-group">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+                <label>問題文（空欄にしたい部分を <code>「語句」</code> で囲みます）</label>
+                <button class="btn btn-primary btn-sm" onclick="wrapSelectionWithBrackets('${textareaId}', ${sIdx}, ${qIdx})">「 」選択文字を空欄化</button>
+              </div>
+              <textarea id="${textareaId}" rows="4" placeholder="例：自然から得られるエネルギー資源を「一次エネルギー」という。" oninput="updateSubQ(${sIdx}, ${qIdx}, 'template', this.value)">${escapeHtml(subQ.template)}</textarea>
+            </div>
+            <div class="form-group">
+              <label>ダミー選択肢（読点「、」またはカンマ区切り）</label>
+              <input type="text" placeholder="例：二次エネルギー、化石燃料" value="${escapeHtml(subQ.distractors || "")}" oninput="updateSubQ(${sIdx}, ${qIdx}, 'distractors', this.value)">
+            </div>
+
+            <!-- 自分でも直接打ち込んで編集・追加・削除できる語群エリア -->
+            <div class="wordbank-editor-box">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
+                <strong style="color:#166534;">語群リスト（全${wordBank.length}語・直接打ち込み編集OK）：</strong>
+                <div style="display:flex; gap:4px;">
+                  <button class="btn btn-outline btn-xs" onclick="addWordBankItem(${sIdx}, ${qIdx})">＋ 語句を追加</button>
+                  ${subQ.customWordBank ? `<button class="btn btn-outline btn-xs" onclick="resetWordBankAuto(${sIdx}, ${qIdx})" title="問題文の「」とダミーから自動再生成に戻す">🔄 自動生成に戻す</button>` : ""}
+                </div>
+              </div>
+              <div class="wordbank-edit-grid">
+                ${wordBank.map((w, wIdx) => `
+                  <div class="wb-edit-item">
+                    <b>${KANA[wIdx] || (wIdx+1)}</b>
+                    <input type="text" value="${escapeHtml(w)}" placeholder="語句を入力" oninput="updateWordBankItem(${sIdx}, ${qIdx}, ${wIdx}, this.value)">
+                    <button class="btn btn-danger btn-xs" onclick="removeWordBankItem(${sIdx}, ${qIdx}, ${wIdx})" title="削除">×</button>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+
+            ${isRubyHelperOpen ? renderWordByWordRubyBox(subQ, sIdx, qIdx) : ""}
+            ${renderSpacingAndImageControls(subQ, sIdx, qIdx)}
+          </div>
+        `;
+      }
+    });
+
+    html += `
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <button class="btn btn-outline btn-sm" onclick="addSubQ(${sIdx}, 'single')">＋ 単問選択を追加</button>
+            <button class="btn btn-outline btn-sm" onclick="addSubQ(${sIdx}, 'fill')">＋ 穴埋め語群を追加</button>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+
+  html += `
+    <button class="btn btn-primary" style="width:100%; justify-content:center; padding:9px; margin-bottom:14px;" onclick="addSection()">
+      ＋ 新しい大問（問${toZenkakuNum(state.sections.length + 1)}）を追加
+    </button>
+
+    <div class="card">
+      <div class="card-header" style="background:#f8fafc;">
+        <span>🏁 問題用紙 末尾の確認メッセージ（最終ページ下部）</span>
+      </div>
+      <div class="card-body">
+        <div class="form-group" style="margin-bottom:0;">
+          <textarea rows="2" oninput="updateFooterEndMsg(this.value)">${escapeHtml(state.cover.footerEndMsg)}</textarea>
+        </div>
+      </div>
+    </div>
+  `;
+
+  container.innerHTML = html;
+}
+
+// 単語別ルビ専用入力ボックス
+function renderWordByWordRubyBox(subQ, sIdx, qIdx) {
+  const texts = [subQ.prompt];
+  if (subQ.type === "single") {
+    texts.push(...subQ.choices);
+  } else {
+    texts.push(subQ.template, subQ.distractors || "", ...(subQ.wordBankOrder || []));
+  }
+  const combined = texts.join("\n");
+  const tokenRegex = /([一-龠々〆ヵヶ]+)(?:\(([ぁ-んァ-ヶー・]+)\))?/g;
+  const foundMap = new Map();
+  let m;
+  while ((m = tokenRegex.exec(combined)) !== null) {
+    if (!foundMap.has(m[1])) {
+      foundMap.set(m[1], m[2] || "");
+    }
+  }
+
+  if (foundMap.size === 0) {
+    return `<div class="ruby-helper-drawer">漢字が含まれていません。</div>`;
+  }
+
+  let itemsHtml = "";
+  foundMap.forEach((reading, kanji) => {
+    itemsHtml += `
+      <div class="ruby-word-item">
+        <span>${escapeHtml(kanji)}</span>
+        <input type="text" placeholder="よみ" value="${escapeHtml(reading)}"
+               data-kanji="${escapeHtml(kanji)}"
+               onchange="updateWordRubyInSubQ(${sIdx}, ${qIdx}, this.dataset.kanji, this.value)">
+      </div>
+    `;
+  });
+
+  return `
+    <div class="ruby-helper-drawer">
+      <div style="font-weight:bold; color:#5b21b6;">🔤 単語別ルビ入力欄（よみを入力してEnterまたは枠外クリックで反映）</div>
+      <div class="ruby-word-grid">${itemsHtml}</div>
+    </div>
+  `;
+}
+
+// 個別問題の改ページ・余白・画像添付コントロール
+function renderSpacingAndImageControls(subQ, sIdx, qIdx) {
+  const extra = subQ.extraMarginBottom || 0;
+  return `
+    <div style="margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1; font-size:11.5px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <label class="btn btn-outline btn-sm" style="margin:0; cursor:pointer;">
+            🖼️ 図・写真添付<input type="file" accept="image/*" onchange="uploadImage(event, ${sIdx}, ${qIdx})" style="display:none;">
+          </label>
+          ${subQ.image ? `
+            <button class="btn btn-outline btn-sm" onclick="clearPins(${sIdx}, ${qIdx})">ピン消去</button>
+            <button class="btn btn-danger btn-sm" onclick="removeImage(${sIdx}, ${qIdx})">画像削除</button>
+          ` : ""}
+        </div>
+
+        <div style="display:flex; align-items:center; gap:6px;">
+          <label style="display:flex; align-items:center; gap:3px; cursor:pointer; color:#334155;">
+            <input type="checkbox" ${subQ.pageBreakBefore ? "checked" : ""} onchange="updateSubQ(${sIdx}, ${qIdx}, 'pageBreakBefore', this.checked)">
+            直前で改ページ
+          </label>
+          <span style="color:#475569;">下余白:</span>
+          <button class="btn btn-outline btn-sm" onclick="adjustSubQMargin(${sIdx}, ${qIdx}, -6)">－</button>
+          <span style="min-width:28px; text-align:center;">${extra}px</span>
+          <button class="btn btn-outline btn-sm" onclick="adjustSubQMargin(${sIdx}, ${qIdx}, 6)">＋</button>
+        </div>
+      </div>
+
+      ${subQ.image ? `
+        <div class="img-annotator" onclick="addPin(event, ${sIdx}, ${qIdx})">
+          <img src="${subQ.image}" alt="図版">
+          ${(subQ.pins || []).map((p, i) => `
+            <div class="pin-marker" style="left:${p.x}%; top:${p.y}%;">${CIRCLED[i] || (i+1)}</div>
+          `).join("")}
+        </div>
+        <div style="font-size:11px; color:#64748b; margin-top:2px;">※画像上をクリックすると ①②③ のラベルを配置できます</div>
+      ` : ""}
+    </div>
+  `;
+}
+
+// 表紙HTML生成（A4いっぱいに見栄えよく展開）
+function renderCoverInnerHTML() {
+  return `
+    <div class="cover-main-area">
+      <div>
+        <div class="cover-top-date">${formatRuby(state.cover.dateText)}</div>
+        <div class="cover-title-box">
+          <div class="cover-grade">${formatRuby(state.cover.gradeText)}</div>
+          <div class="cover-subject">${formatRuby(state.cover.subjectText)}</div>
+          ${state.cover.bannerText ? `<div class="cover-notice-banner">${formatRuby(state.cover.bannerText)}</div>` : ""}
+          <div class="cover-time">${formatRuby(state.cover.timeText)}</div>
+        </div>
+      </div>
+
+      <div class="cover-instructions">
+        <div>
+          <h3>【<ruby>解答上<rt>かいとうじょう</rt></ruby>の<ruby>注意<rt>ちゅうい</rt></ruby>】</h3>
+
+          ${state.cover.notes.map((note, idx) => {
+            const formattedNote = formatRuby(note).replace(/\n/g, "<br>");
+            const insertExample = (idx === 2 && state.cover.showMarkExample) ? `
+              <div class="mark-example-wrapper">
+                <div>
+                  <div style="font-size:8.8pt; font-weight:bold; text-align:center;"><ruby>例<rt>れい</rt></ruby></div>
+                  <table class="mark-sample-table">
+                    <tr>
+                      <th></th>
+                      <th>ア</th><th>イ</th><th>ウ</th><th>エ</th><th>オ</th>
+                      <th>カ</th><th>キ</th><th>ク</th><th>ケ</th><th>コ</th>
+                      <th>サ</th><th>シ</th>
+                    </tr>
+                    <tr>
+                      <td><b>18</b></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval filled"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                      <td><span class="oval"></span></td>
+                    </tr>
+                  </table>
+                </div>
+
+                <div class="good-bad-box">
+                  <div style="text-align:center;">
+                    <div style="font-weight:bold; margin-bottom:3px;"><ruby>良<rt>よ</rt></ruby>い<ruby>例<rt>れい</rt></ruby></div>
+                    <div><span class="oval filled"></span></div>
+                    <div style="font-size:7.8pt; margin-top:2px;"><ruby>濃<rt>こ</rt></ruby>くぬる</div>
+                  </div>
+                  <div style="text-align:center; border-left:1px solid #ccc; padding-left:12px;">
+                    <div style="font-weight:bold; margin-bottom:3px;"><ruby>悪<rt>わる</rt></ruby>い<ruby>例<rt>れい</rt></ruby></div>
+                    <div style="display:flex; gap:6px; justify-content:center;">
+                      <span class="oval bad-thin"></span>
+                      <span class="oval bad-check"></span>
+                    </div>
+                    <div style="font-size:7.8pt; margin-top:2px;">うすい・レ<ruby>点<rt>てん</rt></ruby></div>
+                  </div>
+                </div>
+              </div>
+              <div class="inst-indent">※マークが<ruby>薄<rt>うす</rt></ruby>いもの、訂正<ruby>時<rt>じ</rt></ruby>に<ruby>消<rt>け</rt></ruby>しゴムできちんと<ruby>消<rt>け</rt></ruby>せていないものは<ruby>採点<rt>さいてん</rt></ruby>できません。</div>
+            ` : "";
+
+            return `<div class="inst-item">${formattedNote}${insertExample}</div>`;
+          }).join("")}
+        </div>
+      </div>
+
+      <table class="cover-name-table">
+        <tr>
+          <td style="width:16%; text-align:right;"><ruby>年<rt>ねん</rt></ruby></td>
+          <td style="width:16%; text-align:right;"><ruby>組<rt>くみ</rt></ruby></td>
+          <td style="width:16%; text-align:right;"><ruby>番<rt>ばん</rt></ruby></td>
+          <td style="width:52%; text-align:left; vertical-align:top; font-size:10pt;"><ruby>氏名<rt>しめい</rt></ruby></td>
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+// 問題ブロック一覧のHTML生成＆A4ページ自動分割
+function buildPaginatedA4Pages() {
+  const fontSize = state.settings.fontSizePt || 10.2;
+  const lineHeight = state.settings.lineHeight || 1.72;
+  const subGap = state.settings.subQuestionGapPx ?? 10;
+  const secGap = state.settings.sectionGapPx ?? 14;
+
+  const blocks = [];
+  let markCounter = 1;
+
+  state.sections.forEach((sec, sIdx) => {
+    const cleanedSecTitle = sec.title.replace(/^問(?:\(とい\))?[0-9０-９一二三四五六七八九十]+[\s ]*/, "");
+    const autoSecTitle = `問(とい)${toZenkakuNum(sIdx + 1)} ${cleanedSecTitle}`;
+    const titleHtml = `<div class="q-major-title" style="font-size:${fontSize}pt;">${formatRuby(autoSecTitle)}</div>`;
+
+    sec.subQuestions.forEach((subQ, qIdx) => {
+      const autoSubPrefix = `(${toZenkakuNum(qIdx + 1)})`;
+      const cleanedPrompt = subQ.prompt.replace(/^\([0-9０-９]+\)/, "");
+      const isLastInSec = qIdx === sec.subQuestions.length - 1;
+      const marginBottomPx = subGap + (isLastInSec ? secGap : 0) + (subQ.extraMarginBottom || 0);
+
+      let qHtml = "";
+      if (subQ.type === "single") {
+        const num = markCounter++;
+        const plainChoices = subQ.choices.map(c => stripRuby(c));
+        const isLongChoice = plainChoices.some(c => c.length > 17);
+        qHtml = `
+          <div class="q-sub-text">${autoSubPrefix}${formatRuby(cleanedPrompt)} <span class="blank-box">${num}</span></div>
+          ${renderFigureHTML(subQ)}
+          <div class="q-choices-grid ${isLongChoice ? 'single-col' : ''}">
+            ${subQ.choices.map((c, idx) => `<div>${KANA[idx]}：${formatRuby(c)}</div>`).join("")}
+          </div>
+        `;
+      } else if (subQ.type === "fill") {
+        const { blanks, wordBank } = parseFillQuestion(subQ);
+        const startNum = markCounter;
+        const endNum = blanks.length > 0 ? markCounter + blanks.length - 1 : markCounter;
+
+        const renderedTemplate = formatRuby(subQ.template).replace(/「([^」]+)」/g, () => {
+          const n = markCounter++;
+          return `<span class="blank-box">${n}</span>`;
+        }).replace(/\n/g, "<br>");
+
+        const cols = 4;
+        const rows = Math.ceil(wordBank.length / cols);
+        let wbRowsHtml = "";
+        for (let r = 0; r < rows; r++) {
+          wbRowsHtml += "<tr>";
+          for (let c = 0; c < cols; c++) {
+            const idx = r * cols + c;
+            if (idx < wordBank.length) {
+              wbRowsHtml += `<td>${KANA[idx] || (idx+1)}：${formatRuby(wordBank[idx])}</td>`;
+            } else {
+              wbRowsHtml += `<td></td>`;
+            }
+          }
+          wbRowsHtml += "</tr>";
+        }
+
+        qHtml = `
+          <div class="q-sub-text">${autoSubPrefix}${formatRuby(cleanedPrompt)}（<ruby>解答番号<rt>かいとうばんごう</rt></ruby>：<b>${startNum}〜${endNum}</b>）</div>
+          ${renderFigureHTML(subQ)}
+          <div class="q-fill-body">${renderedTemplate}</div>
+          <table class="word-bank-table">${wbRowsHtml}</table>
+        `;
+      }
+
+      blocks.push({
+        pageBreakBefore: !!subQ.pageBreakBefore,
+        marginBottomPx,
+        html: `
+          <div class="q-block" style="font-size:${fontSize}pt; --q-line-height:${lineHeight}; margin-bottom:${marginBottomPx}px;">
+            ${qIdx === 0 ? titleHtml : ""}
+            ${qHtml}
+          </div>
+        `
+      });
+    });
+  });
+
+  if (state.cover.footerEndMsg) {
+    blocks.push({
+      pageBreakBefore: false,
+      marginBottomPx: 0,
+      html: `
+        <div class="exam-footer-msg" style="font-size:${fontSize}pt;">
+          ${formatRuby(state.cover.footerEndMsg).replace(/\n/g, "<br>")}
+        </div>
+      `
+    });
+  }
+
+  const stage = document.getElementById("measure-stage");
+  stage.style.fontSize = `${fontSize}pt`;
+  const MAX_CONTENT_HEIGHT_PX = 965;
+
+  const questionPages = [];
+  let currentPageBlocks = [];
+  let currentHeight = 0;
+
+  blocks.forEach(b => {
+    stage.innerHTML = b.html;
+    const h = stage.firstElementChild ? stage.firstElementChild.offsetHeight + b.marginBottomPx : 100;
+
+    if (currentPageBlocks.length > 0 && (b.pageBreakBefore || currentHeight + h > MAX_CONTENT_HEIGHT_PX)) {
+      questionPages.push(currentPageBlocks.join(""));
+      currentPageBlocks = [b.html];
+      currentHeight = h;
+    } else {
+      currentPageBlocks.push(b.html);
+      currentHeight += h;
+    }
+  });
+
+  if (currentPageBlocks.length > 0) {
+    questionPages.push(currentPageBlocks.join(""));
+  }
+  stage.innerHTML = "";
+
+  const allA4Pages = [];
+  if (state.cover.enabled) {
+    allA4Pages.push({
+      type: "cover",
+      innerHtml: renderCoverInnerHTML()
+    });
+  }
+  questionPages.forEach(qPageHtml => {
+    allA4Pages.push({
+      type: "question",
+      innerHtml: `<div>${qPageHtml}</div>`
+    });
+  });
+
+  return allA4Pages;
+}
+
+function renderFigureHTML(subQ) {
+  if (!subQ.image) return "";
+  return `
+    <div class="q-figure-box">
+      <img src="${subQ.image}" alt="図版">
+      ${(subQ.pins || []).map((p, i) => `
+        <div class="pin-marker" style="left:${p.x}%; top:${p.y}%;">${CIRCLED[i] || (i+1)}</div>
+      `).join("")}
+    </div>
+  `;
+}
+
+// 右ペイン：プレビュー描画（A4 / A3両面冊子）
+function renderPreview() {
+  const container = document.getElementById("preview-container");
+  const totalMarks = countTotalMarks();
+  const a4Pages = buildPaginatedA4Pages();
+  renderStatusBar(totalMarks, a4Pages.length);
+
+  const total = a4Pages.length;
+  const renderSingleA4 = (pageObj, pageIdx) => {
+    if (!pageObj) {
+      return `<div class="a4-page"><div style="margin:auto; color:#94a3b8; font-size:11pt;">（白紙ページ）</div></div>`;
+    }
+    const pageClass = pageObj.type === "cover" ? "a4-page cover-page" : "a4-page";
+    const footer = pageObj.type === "question"
+      ? `<div class="page-number-footer">- ${pageIdx + 1} / ${total} -</div>`
+      : "";
+    return `<div class="${pageClass}">${pageObj.innerHtml}${footer}</div>`;
+  };
+
+  if (state.settings.printLayout === "a4") {
+    container.innerHTML = a4Pages.map((p, idx) => renderSingleA4(p, idx)).join("");
+  } else {
+    const padded = [...a4Pages];
+    while (padded.length % 4 !== 0) {
+      padded.push(null);
+    }
+
+    let spreadsHtml = "";
+    const sheetPairs = padded.length / 4;
+    const availWidth = container.clientWidth - 48;
+    const a3PxWidth = 1587;
+    const scale = Math.min(1, Math.max(0.42, availWidth / a3PxWidth));
+    const scaledHeight = Math.round(1122 * scale);
+
+    for (let s = 0; s < sheetPairs; s++) {
+      const p1Idx = s * 2;
+      const p2Idx = s * 2 + 1;
+      const p3Idx = padded.length - 1 - (s * 2 + 1);
+      const p4Idx = padded.length - 1 - (s * 2);
+
+      spreadsHtml += `
+        <div class="a3-spread-wrapper">
+          <div class="a3-spread-label">📄 A3用紙 ${s + 1}枚目【表面（オモテ）】 ← 左：${p4Idx + 1}ページ目 ／ 右：${p1Idx + 1}ページ目（表紙） →</div>
+          <div style="height:${scaledHeight}px; display:flex; justify-content:center;">
+            <div class="a3-spread" style="transform:scale(${scale});">
+              ${renderSingleA4(padded[p4Idx], p4Idx)}
+              ${renderSingleA4(padded[p1Idx], p1Idx)}
+            </div>
+          </div>
+        </div>
+      `;
+
+      spreadsHtml += `
+        <div class="a3-spread-wrapper">
+          <div class="a3-spread-label">📄 A3用紙 ${s + 1}枚目【裏面（ウラ）】 ← 左：${p2Idx + 1}ページ目 ／ 右：${p3Idx + 1}ページ目 →</div>
+          <div style="height:${scaledHeight}px; display:flex; justify-content:center;">
+            <div class="a3-spread" style="transform:scale(${scale});">
+              ${renderSingleA4(padded[p2Idx], p2Idx)}
+              ${renderSingleA4(padded[p3Idx], p3Idx)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    container.innerHTML = spreadsHtml;
+  }
+}
+
+// A4 4枚自動フィット機能
+function autoFitToFourPages() {
+  const target = state.settings.maxPagesTarget || 4;
+  let pages = buildPaginatedA4Pages();
+  if (pages.length <= target) {
+    alert(`すでにA4 ${pages.length}枚（目標${target}枚以内）に収まっています！`);
+    return;
+  }
+
+  let fs = state.settings.fontSizePt;
+  let lh = state.settings.lineHeight;
+  let gap = state.settings.subQuestionGapPx;
+
+  for (let i = 0; i < 25; i++) {
+    if (gap > 4) gap -= 2;
+    else if (lh > 1.52) lh = Number((lh - 0.04).toFixed(2));
+    else if (fs > 8.6) fs = Number((fs - 0.2).toFixed(1));
+    else break;
+
+    state.settings.fontSizePt = fs;
+    state.settings.lineHeight = lh;
+    state.settings.subQuestionGapPx = gap;
+    pages = buildPaginatedA4Pages();
+    if (pages.length <= target) break;
+  }
+
+  saveState();
+  renderAll();
+}
+
+function applySpacingPreset(preset) {
+  if (preset === "wide") {
+    state.settings.fontSizePt = 10.6;
+    state.settings.lineHeight = 1.85;
+    state.settings.subQuestionGapPx = 16;
+  } else if (preset === "normal") {
+    state.settings.fontSizePt = 10.2;
+    state.settings.lineHeight = 1.72;
+    state.settings.subQuestionGapPx = 10;
+  } else if (preset === "compact") {
+    state.settings.fontSizePt = 9.4;
+    state.settings.lineHeight = 1.56;
+    state.settings.subQuestionGapPx = 5;
+  }
+  saveState();
+  renderAll();
+}
+
+// 印刷実行
+function printDocument() {
+  let dynamicStyle = document.getElementById("dynamic-print-page-style");
+  if (!dynamicStyle) {
+    dynamicStyle = document.createElement("style");
+    dynamicStyle.id = "dynamic-print-page-style";
+    document.head.appendChild(dynamicStyle);
+  }
+  if (state.settings.printLayout === "a3_booklet") {
+    dynamicStyle.textContent = `@page { size: A3 landscape; margin: 0; }`;
+  } else {
+    dynamicStyle.textContent = `@page { size: A4 portrait; margin: 0; }`;
+  }
+  window.print();
+}
+
+// AI一括ルビ振りモーダル操作（表紙ロック時は表紙データを除外・保護）
+function openAiRubyModal() {
+  const isLocked = !!state.cover.locked;
+  document.getElementById("ai-cover-lock-notice").style.display = isLocked ? "block" : "none";
+
+  const payload = {
+    footerEndMsg: stripRubyKeepDecorations(state.cover.footerEndMsg),
+    sections: state.sections.map(sec => ({
+      title: stripRubyKeepDecorations(sec.title),
+      subQuestions: sec.subQuestions.map(q => {
+        if (q.type === "single") {
+          return {
+            prompt: stripRubyKeepDecorations(q.prompt),
+            choices: q.choices.map(c => stripRubyKeepDecorations(c))
+          };
+        } else {
+          return {
+            prompt: stripRubyKeepDecorations(q.prompt),
+            template: stripRubyKeepDecorations(q.template),
+            distractors: stripRubyKeepDecorations(q.distractors || ""),
+            wordBankOrder: (q.wordBankOrder || []).map(w => stripRubyKeepDecorations(w))
+          };
+        }
+      })
+    }))
+  };
+
+  if (!isLocked) {
+    payload.cover = {
+      dateText: stripRubyKeepDecorations(state.cover.dateText),
+      gradeText: stripRubyKeepDecorations(state.cover.gradeText),
+      subjectText: stripRubyKeepDecorations(state.cover.subjectText),
+      bannerText: stripRubyKeepDecorations(state.cover.bannerText),
+      timeText: stripRubyKeepDecorations(state.cover.timeText),
+      notes: state.cover.notes.map(n => stripRubyKeepDecorations(n))
+    };
+  }
+
+  const promptText = `以下の中学校定期テストのJSONデータ内のすべての日本語の漢字に対して、「漢字(ふりがな)」の形式で総ルビ（ふりがな）を振ってください。\n【厳守ルール】\n・JSONの構造・キー名・穴埋めの「」記号・波線の[[]]記号・太字の**記号・改行(\\n)は絶対に変更しないでください。\n・送りがなは括弧の外に出してください（例：正しい → 正(ただ)しい、答えなさい → 答(こた)えなさい）。\n・出力はJSONコードのみを返してください。\n\n${JSON.stringify(payload, null, 2)}`;
+
+  document.getElementById("ai-export-text").value = promptText;
+  document.getElementById("ai-import-text").value = "";
+  document.getElementById("copy-feedback").textContent = "";
+  document.getElementById("ai-ruby-modal").classList.add("open");
+}
+
+function closeAiRubyModal() {
+  document.getElementById("ai-ruby-modal").classList.remove("open");
+}
+
+function copyAiPrompt() {
+  const ta = document.getElementById("ai-export-text");
+  ta.select();
+  navigator.clipboard.writeText(ta.value).then(() => {
+    document.getElementById("copy-feedback").textContent = "✅ コピーしました！AIに貼り付けてください。";
+  });
+}
+
+function stripAllProblemRubies() {
+  if (!confirm("問題部分の(ふりがな)をすべて解除しますか？（表紙固定中の場合、表紙はそのまま保護されます）")) return;
+  if (!state.cover.locked) {
+    state.cover.dateText = stripRubyKeepDecorations(state.cover.dateText);
+    state.cover.gradeText = stripRubyKeepDecorations(state.cover.gradeText);
+    state.cover.subjectText = stripRubyKeepDecorations(state.cover.subjectText);
+    state.cover.bannerText = stripRubyKeepDecorations(state.cover.bannerText);
+    state.cover.timeText = stripRubyKeepDecorations(state.cover.timeText);
+    state.cover.notes = state.cover.notes.map(n => stripRubyKeepDecorations(n));
+  }
+  state.cover.footerEndMsg = stripRubyKeepDecorations(state.cover.footerEndMsg);
+
+  state.sections.forEach(sec => {
+    sec.title = stripRubyKeepDecorations(sec.title);
+    sec.subQuestions.forEach(q => {
+      q.prompt = stripRubyKeepDecorations(q.prompt);
+      if (q.type === "single") {
+        q.choices = q.choices.map(c => stripRubyKeepDecorations(c));
+      } else {
+        q.template = stripRubyKeepDecorations(q.template);
+        q.distractors = stripRubyKeepDecorations(q.distractors || "");
+        if (Array.isArray(q.wordBankOrder)) {
+          q.wordBankOrder = q.wordBankOrder.map(w => stripRubyKeepDecorations(w));
+        }
+      }
+    });
+  });
+  saveState();
+  renderAll();
+  openAiRubyModal();
+}
+
+function applyAiRubyResult() {
+  let raw = document.getElementById("ai-import-text").value.trim();
+  if (!raw) {
+    alert("AIから返ってきたテキストを貼り付けてください。");
+    return;
+  }
+  raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "");
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (!state.cover.locked && parsed.cover) {
+      if (parsed.cover.dateText) state.cover.dateText = parsed.cover.dateText;
+      if (parsed.cover.gradeText) state.cover.gradeText = parsed.cover.gradeText;
+      if (parsed.cover.subjectText) state.cover.subjectText = parsed.cover.subjectText;
+      if (parsed.cover.bannerText !== undefined) state.cover.bannerText = parsed.cover.bannerText;
+      if (parsed.cover.timeText) state.cover.timeText = parsed.cover.timeText;
+      if (Array.isArray(parsed.cover.notes)) state.cover.notes = parsed.cover.notes;
+      if (parsed.cover.footerEndMsg !== undefined) state.cover.footerEndMsg = parsed.cover.footerEndMsg;
+    }
+    if (parsed.footerEndMsg !== undefined) {
+      state.cover.footerEndMsg = parsed.footerEndMsg;
+    }
+    if (Array.isArray(parsed.sections)) {
+      parsed.sections.forEach((pSec, sIdx) => {
+        if (!state.sections[sIdx]) return;
+        if (pSec.title) state.sections[sIdx].title = pSec.title;
+        if (Array.isArray(pSec.subQuestions)) {
+          pSec.subQuestions.forEach((pQ, qIdx) => {
+            const targetQ = state.sections[sIdx].subQuestions[qIdx];
+            if (!targetQ) return;
+            if (pQ.prompt) targetQ.prompt = pQ.prompt;
+            if (targetQ.type === "single" && Array.isArray(pQ.choices)) {
+              targetQ.choices = pQ.choices;
+            } else if (targetQ.type === "fill") {
+              if (pQ.template) targetQ.template = pQ.template;
+              if (pQ.distractors !== undefined) targetQ.distractors = pQ.distractors;
+              if (Array.isArray(pQ.wordBankOrder) && pQ.wordBankOrder.length > 0) {
+                targetQ.wordBankOrder = pQ.wordBankOrder;
+              } else {
+                targetQ.wordBankOrder = [];
+              }
+            }
+          });
+        }
+      });
+    }
+    saveState();
+    renderAll();
+    closeAiRubyModal();
+    alert(state.cover.locked
+      ? "🎉 問題部分にルビを一括反映しました！（表紙は固定中のため保護されました）"
+      : "🎉 全問題にルビを一括反映しました！");
+  } catch (e) {
+    alert("データの読み取りに失敗しました。AIが出力したJSON全体が正しくコピーされているか確認してください。");
+  }
+}
+
+// 解答キー確認モーダル（教員採点用）
+function openAnswerKeyModal() {
+  const rows = [];
+  let markCounter = 1;
+
+  state.sections.forEach((sec, sIdx) => {
+    const secLabel = `問${toZenkakuNum(sIdx + 1)}`;
+    sec.subQuestions.forEach((subQ, qIdx) => {
+      const subLabel = `${secLabel}(${toZenkakuNum(qIdx + 1)})`;
+      if (subQ.type === "single") {
+        const m = markCounter++;
+        rows.push({
+          mark: `[ ${m} ]`,
+          qNum: subLabel,
+          type: "単問選択",
+          answer: `（選択肢 ${subQ.choices.map((_, i) => KANA[i]).join("・")} から選択）`
+        });
+      } else if (subQ.type === "fill") {
+        const { blanks, wordBank } = parseFillQuestion(subQ);
+        blanks.forEach(bText => {
+          const m = markCounter++;
+          const wbIdx = wordBank.findIndex(w => stripRuby(w) === stripRuby(bText));
+          const kanaAns = wbIdx >= 0 ? `${KANA[wbIdx] || (wbIdx+1)}：${stripRuby(bText)}` : `※語群要確認（${stripRuby(bText)}）`;
+          rows.push({
+            mark: `[ ${m} ]`,
+            qNum: subLabel,
+            type: "穴埋め語群",
+            answer: kanaAns
+          });
+        });
+      }
+    });
+  });
+
+  const body = document.getElementById("answer-key-body");
+  body.innerHTML = `
+    <p style="margin-top:0; font-size:12.5px; color:#475569;">現在の問題構成に基づくマーク番号と解答キー一覧（全${rows.length}問）です。</p>
+    <table class="key-table" id="answer-key-table">
+      <thead>
+        <tr>
+          <th style="width:90px;">マーク番号</th>
+          <th style="width:110px;">設問番号</th>
+          <th style="width:100px;">形式</th>
+          <th>正解（穴埋め自動判定）</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr>
+            <td><b>${r.mark}</b></td>
+            <td>${r.qNum}</td>
+            <td>${r.type}</td>
+            <td>${escapeHtml(r.answer)}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+  document.getElementById("answer-key-modal").classList.add("open");
+}
+
+function closeAnswerKeyModal() {
+  document.getElementById("answer-key-modal").classList.remove("open");
+}
+
+function copyAnswerKeyText() {
+  const table = document.getElementById("answer-key-table");
+  if (!table) return;
+  const lines = Array.from(table.querySelectorAll("tr")).map(tr =>
+    Array.from(tr.querySelectorAll("th, td")).map(td => td.innerText.trim()).join("\t")
+  );
+  navigator.clipboard.writeText(lines.join("\n")).then(() => {
+    alert("📋 解答キー一覧をクリップボードにコピーしました（Excel等にそのまま貼り付けできます）。");
+  });
+}
+
+// 単語別ルビ入力欄からの一括置換
+function toggleRubyHelper(subQId) {
+  openRubyHelperMap[subQId] = !openRubyHelperMap[subQId];
+  renderEditor();
+}
+
+function updateWordRubyInSubQ(sIdx, qIdx, kanji, newReading) {
+  if (!kanji) return;
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  const escapedKanji = kanji.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(`${escapedKanji}(?:\\([ぁ-んァ-ヶー・]+\\))?`, "g");
+  const replacement = newReading.trim() ? `${kanji}(${newReading.trim()})` : kanji;
+
+  subQ.prompt = subQ.prompt.replace(regex, replacement);
+  if (subQ.type === "single") {
+    subQ.choices = subQ.choices.map(c => c.replace(regex, replacement));
+  } else {
+    subQ.template = subQ.template.replace(regex, replacement);
+    subQ.distractors = (subQ.distractors || "").replace(regex, replacement);
+    if (Array.isArray(subQ.wordBankOrder)) {
+      subQ.wordBankOrder = subQ.wordBankOrder.map(w => w.replace(regex, replacement));
+    }
+  }
+  saveState();
+  renderAll();
+}
+
+// 選択テキストを「」で囲むヘルパー
+function wrapSelectionWithBrackets(textareaId, sIdx, qIdx) {
+  const ta = document.getElementById(textareaId);
+  if (!ta) return;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  if (start === end) {
+    alert("問題文の中で空欄にしたい文字をマウスでドラッグ選択してから押してください。");
+    return;
+  }
+  const val = ta.value;
+  const selected = val.substring(start, end);
+  const updated = val.substring(0, start) + `「${selected}」` + val.substring(end);
+  updateSubQ(sIdx, qIdx, "template", updated);
+}
+
+// 語群の手動編集・追加・削除アクション
+function updateWordBankItem(sIdx, qIdx, wIdx, val) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  subQ.customWordBank = true;
+  if (!Array.isArray(subQ.wordBankOrder)) subQ.wordBankOrder = [];
+  subQ.wordBankOrder[wIdx] = val;
+  saveState();
+  renderPreview();
+}
+
+function addWordBankItem(sIdx, qIdx) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  parseFillQuestion(subQ);
+  subQ.customWordBank = true;
+  subQ.wordBankOrder.push("");
+  saveState();
+  renderAll();
+}
+
+function removeWordBankItem(sIdx, qIdx, wIdx) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  parseFillQuestion(subQ);
+  subQ.customWordBank = true;
+  subQ.wordBankOrder.splice(wIdx, 1);
+  saveState();
+  renderAll();
+}
+
+function resetWordBankAuto(sIdx, qIdx) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  subQ.customWordBank = false;
+  saveState();
+  renderAll();
+}
+
+// 表紙の固定ロック切替・開閉切替
+function toggleCoverLock() {
+  state.cover.locked = !state.cover.locked;
+  if (state.cover.locked) {
+    state.cover.collapsed = true;
+  }
+  saveState();
+  renderEditor();
+}
+
+function toggleCoverCollapse() {
+  state.cover.collapsed = !state.cover.collapsed;
+  saveState();
+  renderEditor();
+}
+
+function updateSetting(key, val) {
+  state.settings[key] = val;
+  saveState();
+  renderAll();
+}
+
+function updateCover(key, val) {
+  if (state.cover.locked && key !== "enabled") return;
+  state.cover[key] = val;
+  saveState();
+  renderPreview();
+}
+
+function updateFooterEndMsg(val) {
+  state.cover.footerEndMsg = val;
+  saveState();
+  renderPreview();
+}
+
+function updateCoverNote(idx, val) {
+  if (state.cover.locked) return;
+  state.cover.notes[idx] = val;
+  saveState();
+  renderPreview();
+}
+
+function addCoverNote() {
+  if (state.cover.locked) return;
+  const nextNum = toZenkakuNum(state.cover.notes.length + 1);
+  state.cover.notes.push(`${nextNum}．新(あたら)しい注意事項(ちゅういじこう)を入力(にゅうりょく)してください。`);
+  saveState();
+  renderAll();
+}
+
+function deleteCoverNote(idx) {
+  if (state.cover.locked) return;
+  state.cover.notes.splice(idx, 1);
+  saveState();
+  renderAll();
+}
+
+function moveCoverNote(idx, dir) {
+  if (state.cover.locked) return;
+  const target = idx + dir;
+  if (target < 0 || target >= state.cover.notes.length) return;
+  const temp = state.cover.notes[idx];
+  state.cover.notes[idx] = state.cover.notes[target];
+  state.cover.notes[target] = temp;
+  saveState();
+  renderAll();
+}
+
+function updateSectionTitle(sIdx, val) {
+  state.sections[sIdx].title = val;
+  saveState();
+  renderPreview();
+}
+
+function addSection() {
+  state.sections.push({
+    id: "sec-" + Date.now(),
+    title: "",
+    subQuestions: [
+      {
+        id: "q-" + Date.now(),
+        type: "single",
+        prompt: "",
+        choices: ["", "", "", ""],
+        pageBreakBefore: false,
+        extraMarginBottom: 0,
+        image: null,
+        pins: []
+      }
+    ]
+  });
+  saveState();
+  renderAll();
+}
+
+function deleteSection(sIdx) {
+  if (!confirm("この大問を削除しますか？")) return;
+  state.sections.splice(sIdx, 1);
+  saveState();
+  renderAll();
+}
+
+function moveSection(sIdx, dir) {
+  const target = sIdx + dir;
+  if (target < 0 || target >= state.sections.length) return;
+  const temp = state.sections[sIdx];
+  state.sections[sIdx] = state.sections[target];
+  state.sections[target] = temp;
+  saveState();
+  renderAll();
+}
+
+function addSubQ(sIdx, type) {
+  if (type === "single") {
+    state.sections[sIdx].subQuestions.push({
+      id: "q-" + Date.now(),
+      type: "single",
+      prompt: "",
+      choices: ["", "", "", ""],
+      pageBreakBefore: false,
+      extraMarginBottom: 0,
+      image: null,
+      pins: []
+    });
+  } else {
+    state.sections[sIdx].subQuestions.push({
+      id: "q-" + Date.now(),
+      type: "fill",
+      prompt: "",
+      template: "",
+      distractors: "",
+      wordBankOrder: [],
+      customWordBank: false,
+      pageBreakBefore: false,
+      extraMarginBottom: 0,
+      image: null,
+      pins: []
+    });
+  }
+  saveState();
+  renderAll();
+}
+
+function deleteSubQ(sIdx, qIdx) {
+  state.sections[sIdx].subQuestions.splice(qIdx, 1);
+  saveState();
+  renderAll();
+}
+
+function moveSubQ(sIdx, qIdx, dir) {
+  const list = state.sections[sIdx].subQuestions;
+  const target = qIdx + dir;
+  if (target < 0 || target >= list.length) return;
+  const temp = list[qIdx];
+  list[qIdx] = list[target];
+  list[target] = temp;
+  saveState();
+  renderAll();
+}
+
+function updateSubQ(sIdx, qIdx, key, val) {
+  state.sections[sIdx].subQuestions[qIdx][key] = val;
+  saveState();
+  if (key === "template" || key === "distractors" || key === "pageBreakBefore") {
+    renderAll();
+  } else {
+    renderPreview();
+  }
+}
+
+function adjustSubQMargin(sIdx, qIdx, delta) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  subQ.extraMarginBottom = Math.max(-10, (subQ.extraMarginBottom || 0) + delta);
+  saveState();
+  renderAll();
+}
+
+function updateChoice(sIdx, qIdx, cIdx, val) {
+  state.sections[sIdx].subQuestions[qIdx].choices[cIdx] = val;
+  saveState();
+  renderPreview();
+}
+
+function shuffleSingle(sIdx, qIdx) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  const arr = [...subQ.choices];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  subQ.choices = arr;
+  saveState();
+  renderAll();
+}
+
+function shuffleWordBank(sIdx, qIdx) {
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  const { wordBank } = parseFillQuestion(subQ);
+  const arr = [...wordBank];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  subQ.wordBankOrder = arr;
+  saveState();
+  renderAll();
+}
+
+// ドラッグ＆ドロップ並び替え
+function handleDragStart(e, sIdx, qIdx) {
+  dragSource = { sIdx, qIdx };
+  e.currentTarget.classList.add("dragging");
+}
+
+function handleDragOver(e) {
+  e.preventDefault();
+}
+
+function handleDrop(e, targetSIdx, targetQIdx) {
+  e.preventDefault();
+  if (!dragSource) return;
+  if (dragSource.sIdx === targetSIdx && dragSource.qIdx === targetQIdx) return;
+
+  const [movedItem] = state.sections[dragSource.sIdx].subQuestions.splice(dragSource.qIdx, 1);
+  state.sections[targetSIdx].subQuestions.splice(targetQIdx, 0, movedItem);
+  dragSource = null;
+  saveState();
+  renderAll();
+}
+
+function handleDragEnd(e) {
+  e.currentTarget.classList.remove("dragging");
+  dragSource = null;
+}
+
+// 画像アップロード＆番号ピン配置
+function uploadImage(e, sIdx, qIdx) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    state.sections[sIdx].subQuestions[qIdx].image = ev.target.result;
+    state.sections[sIdx].subQuestions[qIdx].pins = [];
+    saveState();
+    renderAll();
+  };
+  reader.readAsDataURL(file);
+}
+
+function addPin(e, sIdx, qIdx) {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+  const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+  const subQ = state.sections[sIdx].subQuestions[qIdx];
+  if (!subQ.pins) subQ.pins = [];
+  if (subQ.pins.length >= 10) return;
+  subQ.pins.push({ x, y });
+  saveState();
+  renderAll();
+}
+
+function clearPins(sIdx, qIdx) {
+  state.sections[sIdx].subQuestions[qIdx].pins = [];
+  saveState();
+  renderAll();
+}
+
+function removeImage(sIdx, qIdx) {
+  state.sections[sIdx].subQuestions[qIdx].image = null;
+  state.sections[sIdx].subQuestions[qIdx].pins = [];
+  saveState();
+  renderAll();
+}
+
+// データ保存・読込
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${stripRuby(state.cover.gradeText)}_${stripRuby(state.cover.subjectText)}_テスト問題データ.json`;
+  a.click();
+}
+
+function importJSON(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const loaded = JSON.parse(ev.target.result);
+      if (loaded.cover) {
+        if (loaded.cover.collapsed === undefined) loaded.cover.collapsed = false;
+        if (loaded.cover.locked === undefined) loaded.cover.locked = false;
+      }
+      state = loaded;
+      saveState();
+      renderAll();
+      alert("テストデータを読み込みました。");
+    } catch {
+      alert("ファイルの読み込みに失敗しました。");
+    }
+  };
+  reader.readAsText(file);
+}
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderAll() {
+  applyRubyBodyClass();
+  renderEditor();
+  renderPreview();
+}
+
+window.addEventListener("resize", () => {
+  if (state.settings.printLayout === "a3_booklet") {
+    renderPreview();
+  }
+});
+
+// 初期起動
+renderAll();
+</script>
+</body>
+</html>
